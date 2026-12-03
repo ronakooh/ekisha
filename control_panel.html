@@ -87,7 +87,7 @@ function showApp() {
   document.getElementById('pinScreen').style.display = 'none';
   document.getElementById('app').style.display = 'block';
   const who = document.getElementById('whoAmI'); if (who) who.textContent = ID_EMAIL;
-  try { const t = localStorage.getItem('ekisha_tab'); if (t === 'rail' || t === 'promo' || t === 'intel') showMainTab(t); } catch (e) {}
+  try { const t = localStorage.getItem('ekisha_tab') || 'overview'; if (t !== 'ads') showMainTab(t); } catch (e) {}
 }
 function startApp() { appStarted = true; showApp(); loadStatus(); }
 window.addEventListener('DOMContentLoaded', () => {
@@ -280,6 +280,29 @@ body.rail-mode .header{background:#2b221b}
 .pm-tab td,.pm-tab th{font-size:11px}
 .pm-thumb{width:30px;height:38px;object-fit:contain;border-radius:4px;background:#f1eee8;vertical-align:middle;margin-right:6px}
 .pm-off{opacity:.45}
+/* ── Overview tab ── */
+#overviewTab{max-width:900px;margin:0 auto;padding:1rem}
+#overviewTab .ov-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+#overviewTab .ov-sub,#overviewTab .ov-muted{font-size:12px;color:var(--muted)}
+#overviewTab .ov-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+#overviewTab .ov-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:10px}
+#overviewTab .ov-label{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px}
+#overviewTab .ov-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#overviewTab .ov-v{font-size:18px;font-weight:700}
+#overviewTab .ov-k{font-size:11px;color:var(--muted)}
+#overviewTab .ov-sec{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:18px 0 8px}
+#overviewTab .ov-att{font-size:13.5px;padding:8px 10px;border-radius:9px;margin-bottom:6px;border-left:4px solid var(--border);background:#faf9f6}
+#overviewTab .ov-bad{border-color:var(--red)}#overviewTab .ov-warn{border-color:#d08a1c}#overviewTab .ov-good{border-color:var(--green)}#overviewTab .ov-info{border-color:var(--blue)}
+#overviewTab .good{color:var(--green)}#overviewTab .warn{color:#b26b00}#overviewTab .bad{color:var(--red)}
+#overviewTab .ov-err{font-size:13px;color:var(--red);background:#fbeaea;border-radius:9px;padding:9px 11px;margin-bottom:10px}
+#overviewTab .ov-scroll{overflow-x:auto;padding:4px 8px}
+#overviewTab .ov-tab{width:100%;border-collapse:collapse;font-size:13px}
+#overviewTab .ov-tab th{font-size:11px;color:var(--muted);text-align:left;font-weight:600;padding:8px 6px;border-bottom:1px solid var(--border);white-space:nowrap}
+#overviewTab .ov-tab td{padding:9px 6px;border-bottom:1px solid var(--border);vertical-align:top;white-space:nowrap}
+#overviewTab .ov-list{margin:0 0 6px;padding-left:18px;font-size:13.5px}#overviewTab .ov-list li{margin-bottom:6px}
+#overviewTab a{color:var(--blue)}
+@media(max-width:520px){#overviewTab .ov-kpis{grid-template-columns:repeat(2,1fr)}}
+.maintabs{overflow-x:auto}.maintabs button{min-width:72px}
 /* ── Intel tab (from Creator Intel) ── */
 #intelTab{--bg:#f7f5f2;--panel:#fff;--ink:#1d1b19;--muted:#6f6a64;--line:#e7e2dc;--accent:#a8432f;--accent-ink:#fff;
 --ok:#2f7a4d;--ok-bg:#e6f3ea;--no:#a33a2c;--no-bg:#f8e7e3;--warn:#8a6200;--warn-bg:#fbf1d6;--chip:#f1ede8;--shadow:0 1px 2px rgba(0,0,0,.05)}#intelTab header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 20px 0}#intelTab h1{font-size:17px;margin:0 0 2px;font-weight:650;letter-spacing:-.01em}#intelTab .sub{color:var(--muted);font-size:12px}#intelTab nav{display:flex;gap:2px;overflow-x:auto;margin-top:10px}#intelTab nav button{background:none;border:0;border-bottom:2px solid transparent;padding:8px 12px;color:var(--muted);font:inherit;cursor:pointer;white-space:nowrap}#intelTab nav button.on{color:var(--ink);border-color:var(--accent);font-weight:600}#intelTab nav .n{font-size:11px;background:var(--chip);border-radius:9px;padding:1px 6px;margin-left:5px;color:var(--muted)}#intelTab main{padding:18px 20px 60px;max-width:1180px;margin:0 auto}#intelTab .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}#intelTab input,#intelTab select,#intelTab textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px}#intelTab textarea{width:100%;min-height:70px;resize:vertical}#intelTab .btn{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:6px 11px;cursor:pointer}#intelTab .btn:hover{border-color:var(--muted)}#intelTab .btn:disabled{opacity:.55;cursor:default}#intelTab .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}#intelTab .btn.ok.on{background:var(--ok-bg);color:var(--ok);border-color:var(--ok);font-weight:600}#intelTab .btn.no.on{background:var(--no-bg);color:var(--no);border-color:var(--no);font-weight:600}#intelTab .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px;box-shadow:var(--shadow)}#intelTab .row{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}#intelTab .handle{font-weight:650;font-size:15px;color:var(--ink);text-decoration:none}#intelTab .handle:hover{color:var(--accent)}#intelTab .score{font-weight:700;font-size:20px;min-width:52px;text-align:center;border-radius:10px;padding:4px 8px;background:var(--chip)}#intelTab .chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}#intelTab .chip{background:var(--chip);border-radius:6px;padding:2px 8px;font-size:12px;color:var(--muted)}#intelTab .chip b{color:var(--ink);font-weight:600}#intelTab .chip.warn{background:var(--warn-bg);color:var(--warn)}#intelTab .summary{margin:4px 0 6px}#intelTab .flags{color:var(--warn);font-size:12.5px}#intelTab .dm{background:var(--bg);border:1px dashed var(--line);border-radius:8px;padding:9px 11px;white-space:pre-wrap;margin-top:8px;font-size:13px}#intelTab .actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}#intelTab .muted{color:var(--muted)}#intelTab .small{font-size:12px}#intelTab table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}#intelTab th,#intelTab td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}#intelTab th{font-size:12px;color:var(--muted);font-weight:600;background:var(--chip)}#intelTab a{color:var(--accent)}#intelTab .lift{font-weight:700}#intelTab .up{color:var(--ok)}#intelTab .down{color:var(--no)}#intelTab .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:10px}#intelTab .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;opacity:0;transition:.2s;pointer-events:none}#intelTab .toast.show{opacity:1}#intelTab .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}#intelTab #ci-runbtn{display:none}#intelTab #ci-runbtn.live::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:6px;animation:ci-pulse 1.2s infinite}@keyframes ci-pulse{50%{opacity:.25}}#intelTab .sheet{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;z-index:20;align-items:flex-end;justify-content:center}#intelTab .sheet.show{display:flex}#intelTab .sheet .card{width:min(520px,100%);margin:0;border-radius:16px 16px 0 0;padding:18px 18px 26px}@media (min-width:641px){#intelTab .sheet{align-items:center}#intelTab .sheet .card{border-radius:16px}}#intelTab .job{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}#intelTab .job:last-of-type{border-bottom:0}#intelTab .st{font-size:12px}#intelTab .st.running{color:var(--ok);font-weight:600}#intelTab .st.failed,#intelTab .st.error{color:var(--no)}#intelTab .empty{color:var(--muted);padding:30px;text-align:center}@media (max-width:640px){#intelTab main{padding:14px}#intelTab header{padding:12px 14px 0}}#intelTab{padding:0 0 3rem;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink)}#intelTab header{position:static;padding:12px 14px 0}#intelTab main{padding:14px;max-width:1180px;margin:0 auto}#intelTab .btn{width:auto;flex:none;font-weight:500;font-size:14px;transition:none}#intelTab .btn.primary{font-weight:600}
@@ -302,8 +325,9 @@ body.rail-mode .header{background:#2b221b}
 <div class="header">
   <h1 id="hdrTitle">Ekisha Budget Control</h1>
   <div class="sub"><span class="dot"></span><span id="headerTime">Loading...</span><span style="margin-left:auto;opacity:.85"><span id="whoAmI"></span> · <a href="#" onclick="signOut();return false" style="color:#fff">Sign out</a></span></div>
-  <div class="maintabs"><button id="mtAds" class="on" onclick="showMainTab('ads')">Ads &amp; budget</button><button id="mtRail" onclick="showMainTab('rail')">👗 Clothing rail</button><button id="mtPromo" onclick="showMainTab('promo')">🧩 Grid promos</button><button id="mtIntel" onclick="showMainTab('intel')">🔎 Intel</button></div>
+  <div class="maintabs"><button id="mtOverview" onclick="showMainTab('overview')">📊 Overview</button><button id="mtAds" class="on" onclick="showMainTab('ads')">Ads &amp; budget</button><button id="mtRail" onclick="showMainTab('rail')">👗 Clothing rail</button><button id="mtPromo" onclick="showMainTab('promo')">🧩 Grid promos</button><button id="mtIntel" onclick="showMainTab('intel')">🔎 Intel</button></div>
 </div>
+<div id="overviewTab" style="display:none"><div id="ovWrap"></div></div>
 <div class="body" id="adsTab">
   <div id="loadingState" class="loading"><div class="spinner"></div>Connecting to Meta...</div>
   <div id="mainContent" style="display:none">
@@ -1253,6 +1277,150 @@ async function start(){ if(started) return; started=true; $("#ci-view").innerHTM
 return {F, render, setField, go, copy, addFb, addSeed, closeRuns, openRuns, learnNow, startRun, load, start};
 })();
 
+// ── OVERVIEW (read-only: one screen pulling from every service) ──
+const STUDIO_URL = 'https://ekisha-content-studio-api-qsnqfawm4q-el.a.run.app';
+const STUDIO_PANEL = 'https://ronakooh.github.io/ekisha-studio/control_panel.html';
+let ovData = null, ovAt = 0, ovBusy = false;
+
+function ovSet(html) { const w = document.getElementById('ovWrap'); if (w) w.innerHTML = html; }
+function ovEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function ovRs(n) { return n == null ? '—' : '₹' + Math.round(n).toLocaleString('en-IN'); }
+function ovX(n) { return n == null || !isFinite(n) ? '—' : n.toFixed(2) + 'x'; }
+async function ovJson(url) {
+  const r = await apiFetch(url);
+  let d = null; try { d = await r.json(); } catch (e) {}
+  if (!r.ok || !d) throw new Error((d && d.error) || ('HTTP ' + r.status));
+  return d;
+}
+
+async function ovInit(force) {
+  if (ovBusy) return;
+  if (!force && ovData && Date.now() - ovAt < 5 * 60 * 1000) return ovRender();
+  ovBusy = true;
+  if (!ovData) ovSet('<div class="metrics-loading"><div class="metrics-spinner"></div>Pulling today\'s numbers…</div>');
+  const d = {errors: {}};
+  const camps = (async () => {
+    const st = await ovJson(`${SERVICE_URL}/?action=status`);
+    d.campaigns = st.campaigns || [];
+    await Promise.all(d.campaigns.flatMap(c => ['today', 'last_7d'].map(async p => {
+      try {
+        const m = await ovJson(`${SERVICE_URL}/?action=metrics&campaign=${encodeURIComponent(c.campaign)}&period=${p}`);
+        metricsCache[`${c.campaign}__${p}`] = m;            // the Ads tab reuses these
+        c[p] = m.campaign_metrics || null;
+      } catch (e) { c[p] = null; d.errors.metrics = e.message; }
+    })));
+  })().catch(e => { d.errors.ads = e.message; });
+  const orders = ovJson(`${CAPI_RELAY_URL}/?hook=status&sent_days=today&cancelled_days=today`)
+    .then(x => { d.orders = x; }).catch(e => { d.errors.orders = e.message; });
+  const intel = ovJson(CI_URL + '/api/data').then(x => { d.intel = x; }).catch(e => { d.errors.intel = e.message; });
+  const runs = ovJson(CI_URL + '/api/runs').then(x => { d.runs = x.jobs || {}; }).catch(() => {});
+  const studio = ovJson(STUDIO_URL + '/queue').then(x => { d.studio = x.items || []; }).catch(e => { d.errors.studio = e.message; });
+  await Promise.all([camps, orders, intel, runs, studio]);
+  ovData = d; ovAt = Date.now(); ovBusy = false;
+  ovRender();
+}
+
+function ovTotals(period) {
+  const t = {spend: 0, purchases: 0, value: 0, n: 0};
+  (ovData.campaigns || []).forEach(c => {
+    const m = c[period]; if (!m) return;
+    t.n++; t.spend += m.spend || 0; t.purchases += m.purchases || 0;
+    t.value += m.conv_value != null ? m.conv_value : (m.roas || 0) * (m.spend || 0);
+  });
+  t.roas = t.spend ? t.value / t.spend : null;
+  t.cpp = t.purchases ? t.spend / t.purchases : null;
+  return t;
+}
+
+function ovAttention() {
+  const out = [], d = ovData, hour = new Date().getHours();
+  (d.campaigns || []).forEach(c => {
+    const w = c.last_7d, t = c.today;
+    if (w && w.spend >= 2000 && (w.roas || 0) < 1.2)
+      out.push(['bad', `<b>${ovEsc(c.campaign)}</b>: ${ovX(w.roas)} over 7 days on ${ovRs(w.spend)}. New creatives, or pause it (ignore if already paused).`]);
+    else if (w && w.spend >= 1500 && (w.roas || 0) >= 3)
+      out.push(['good', `<b>${ovEsc(c.campaign)}</b> is at ${ovX(w.roas)} over 7 days. Room to raise its budget about 20%.`]);
+    if (t && hour >= 14 && t.spend >= 500 && !t.purchases)
+      out.push(['warn', `<b>${ovEsc(c.campaign)}</b>: ${ovRs(t.spend)} spent today, no purchases yet (COD orders show up late).`]);
+    if (c.override) out.push(['info', `<b>${ovEsc(c.campaign)}</b> has a boost running until ${ovEsc(c.override.expires_at)}.`]);
+  });
+  if (d.orders) {
+    const od = (d.orders.pending || []).filter(p => p.type === 'cod' && p.age_hours > COD_TIMEOUT_HOURS);
+    if (od.length) out.push(['warn', `${od.length} COD order${od.length > 1 ? 's' : ''} waiting more than ${COD_TIMEOUT_HOURS}h to be confirmed.`]);
+  }
+  if (d.studio) {
+    const ready = d.studio.filter(i => i.status === 'ready').length;
+    if (ready) out.push(['info', `${ready} creative${ready > 1 ? 's' : ''} ready to review in Studio. <a href="${STUDIO_PANEL}" target="_blank" rel="noopener">Open Studio ↗</a>`]);
+  }
+  if (d.intel) {
+    const cand = (d.intel.candidates || []).filter(r => !(r.Decision || '').trim()).length;
+    if (cand) out.push(['info', `${cand} competitor brand${cand > 1 ? 's' : ''} waiting for your yes/no. <a href="#" onclick="ovGoIntel('candidates');return false">Review ↗</a>`]);
+    const fresh = (d.intel.creators || []).filter(r => !r.Status || r.Status === 'New').length;
+    if (fresh) out.push(['info', `${fresh} new creator${fresh > 1 ? 's' : ''} to approve or reject. <a href="#" onclick="ovGoIntel('creators');return false">Review ↗</a>`]);
+  }
+  Object.entries(d.runs || {}).forEach(([k, r]) => {
+    if (r.state === 'failed') out.push(['bad', `Intel ${ovEsc(k)} scan failed on ${new Date(r.finished).toLocaleDateString('en-IN', {day: 'numeric', month: 'short'})}.`]);
+  });
+  return out;
+}
+
+function ovGoIntel(tab) { showMainTab('intel'); setTimeout(() => { try { CI.go(tab); } catch (e) {} }, 300); }
+
+function ovRender() {
+  const d = ovData; if (!d) return;
+  const T = ovTotals('today'), W = ovTotals('last_7d');
+  const kpi = (label, t) => `<div class="ov-card"><div class="ov-label">${label}</div>
+    <div class="ov-kpis"><div><div class="ov-v ${t.roas == null ? '' : roasClass(t.roas)}">${ovX(t.roas)}</div><div class="ov-k">ROAS</div></div>
+    <div><div class="ov-v">${ovRs(t.spend)}</div><div class="ov-k">spend</div></div>
+    <div><div class="ov-v">${t.purchases}</div><div class="ov-k">purchases</div></div>
+    <div><div class="ov-v">${ovRs(t.cpp)}</div><div class="ov-k">per purchase</div></div></div></div>`;
+  let h = `<div class="ov-top"><div class="ov-sub">Updated ${new Date(ovAt).toLocaleTimeString('en-IN', {hour: 'numeric', minute: '2-digit'})} · Meta-reported; COD sales appear late</div>
+    <button class="btn-clear" style="border-color:var(--border);color:var(--text)" onclick="ovInit(true)">↻ Refresh</button></div>`;
+  if (d.errors.ads) h += `<div class="ov-err">Ads: ${ovEsc(d.errors.ads)}</div>`;
+  else h += `<div class="ov-grid">${kpi('Today so far', T)}${kpi('Last 7 days', W)}</div>`;
+
+  const att = ovAttention();
+  h += `<div class="ov-sec">Needs your attention</div><div class="ov-card">` +
+    (att.length ? att.map(([k, t]) => `<div class="ov-att ov-${k}">${t}</div>`).join('') : '<div class="ov-muted">Nothing urgent.</div>') + `</div>`;
+
+  if (d.campaigns && d.campaigns.length) {
+    h += `<div class="ov-sec">Campaigns</div><div class="ov-card ov-scroll"><table class="ov-tab"><tr><th>Campaign</th><th>7d ROAS</th><th>7d spend</th><th>7d buys</th><th>Today</th><th>Budget</th></tr>` +
+      d.campaigns.map(c => { const w = c.last_7d || {}, t = c.today || {};
+        return `<tr><td><b>${ovEsc(c.campaign)}</b>${c.apply_schedule === false ? '<div class="ov-muted">flat budget</div>' : ''}${c.override ? '<div class="ov-muted">boost on</div>' : ''}</td>
+        <td class="${w.roas == null ? '' : roasClass(w.roas)}"><b>${ovX(w.roas)}</b></td><td>${ovRs(w.spend)}</td><td>${w.purchases ?? '—'}</td>
+        <td>${ovX(t.roas)}<div class="ov-muted">${ovRs(t.spend)} · ${t.purchases ?? 0}</div></td><td>${ovRs(c.live_rs)}</td></tr>`; }).join('') +
+      `</table></div>`;
+  }
+
+  h += `<div class="ov-sec">Orders today</div>`;
+  if (d.orders) {
+    const p = d.orders.pending || [], cod = p.filter(x => x.type === 'cod');
+    h += `<div class="ov-card ov-kpis"><div><div class="ov-v">${(d.orders.sent_recent || []).length}</div><div class="ov-k">sent to Meta</div></div>
+      <div><div class="ov-v">${cod.length}</div><div class="ov-k">COD waiting</div></div>
+      <div><div class="ov-v">${p.length - cod.length}</div><div class="ov-k">prepaid waiting</div></div>
+      <div><div class="ov-v">${(d.orders.cancelled_recent || []).length}</div><div class="ov-k">cancelled</div></div></div>`;
+  } else h += `<div class="ov-err">Orders: ${ovEsc(d.errors.orders || 'not loaded')}</div>`;
+
+  h += `<div class="ov-sec">Latest from Intel</div>`;
+  if (d.intel) {
+    const latest = (rows, field) => { rows = (rows || []).slice().sort((a, b) => (b.Key || b.Date || '').localeCompare(a.Key || a.Date || ''));
+      const day = rows.length ? rows[0].Date : ''; return [day, rows.filter(r => r.Date === day).slice(0, 3).map(r => r[field])]; };
+    const [td, trends] = latest(d.intel.trendnotes, 'Trend'), [idt, ins] = latest(d.intel.insights, 'Insight');
+    h += `<div class="ov-card">${trends.length ? `<div class="ov-label">Trending · ${ovEsc(td)}</div><ol class="ov-list">${trends.map(x => `<li>${ovEsc(x)}</li>`).join('')}</ol>` : ''}
+      ${ins.length ? `<div class="ov-label" style="margin-top:10px">What works · ${ovEsc(idt)}</div><ol class="ov-list">${ins.map(x => `<li>${ovEsc(x)}</li>`).join('')}</ol>` : ''}
+      <a href="#" onclick="ovGoIntel('trending');return false">Open Intel ↗</a></div>`;
+  } else h += `<div class="ov-err">Intel: ${ovEsc(d.errors.intel || 'not loaded')}</div>`;
+
+  h += `<div class="ov-sec">Content</div>`;
+  if (d.studio) {
+    const n = s => d.studio.filter(i => i.status === s).length;
+    h += `<div class="ov-card ov-kpis"><div><div class="ov-v">${n('ready')}</div><div class="ov-k">ready to review</div></div>
+      <div><div class="ov-v">${n('draft')}</div><div class="ov-k">drafts</div></div><div><div class="ov-v">${n('scheduled')}</div><div class="ov-k">scheduled</div></div>
+      <div><div class="ov-v">${n('published')}</div><div class="ov-k">published</div></div></div>`;
+  } else h += `<div class="ov-err">Studio: ${ovEsc(d.errors.studio || 'not loaded')}</div>`;
+  ovSet(h);
+}
+
 // ── TOAST ──
 // ── RAIL IMAGES (website clothing rail: generate → review → publish) ──
 const RAIL_URL = 'https://ekisha-rail-350350273853.asia-south1.run.app';
@@ -1303,19 +1471,20 @@ function railHydrate() {
 
 // ── key gate + loading ──
 function showMainTab(t) {
-  const tabs = {ads: ['adsTab', 'mtAds', 'Ekisha Budget Control'], rail: ['railTab', 'mtRail', 'Ekisha Clothing Rail'], promo: ['promoTab', 'mtPromo', 'Ekisha Grid Promos'], intel: ['intelTab', 'mtIntel', 'Ekisha Intel']};
+  const tabs = {overview: ['overviewTab', 'mtOverview', 'Ekisha Overview'], ads: ['adsTab', 'mtAds', 'Ekisha Budget Control'], rail: ['railTab', 'mtRail', 'Ekisha Clothing Rail'], promo: ['promoTab', 'mtPromo', 'Ekisha Grid Promos'], intel: ['intelTab', 'mtIntel', 'Ekisha Intel']};
   if (!tabs[t]) t = 'ads';
   Object.keys(tabs).forEach(k => {
     document.getElementById(tabs[k][0]).style.display = k === t ? '' : 'none';
     document.getElementById(tabs[k][1]).classList.toggle('on', k === t);
   });
-  document.body.classList.toggle('rail-mode', t !== 'ads');
+  document.body.classList.toggle('rail-mode', t !== 'ads' && t !== 'overview');
   document.getElementById('hdrTitle').textContent = tabs[t][2];
   try { localStorage.setItem('ekisha_tab', t); } catch (e) {}
   const visible = document.getElementById('app').style.display !== 'none';
   if (t === 'rail' && visible) railInit();
   if (t === 'promo' && visible) promoInit();
   if (t === 'intel' && visible) CI.start();
+  if (t === 'overview' && visible) ovInit();
   window.scrollTo(0, 0);
 }
 function railPreview(view) {
