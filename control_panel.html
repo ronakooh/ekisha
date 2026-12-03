@@ -4,28 +4,96 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Ekisha Budget Control</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script>
-const CORRECT_PIN = '9405';
-const SESSION_KEY = 'ekisha_auth';
-const SESSION_TTL = 8 * 60 * 60 * 1000;
+// ── SIGN-IN (Google) ──
+// Every back-end checks this token on the server (ekisha_auth.py), so the page
+// itself holds no secrets. The token lasts about an hour and is renewed quietly.
+const GOOGLE_CLIENT_ID = '914256283099-d7alg61t6epkb7c7kae91d905p17rkds.apps.googleusercontent.com';
+const ALLOWED_EMAIL = 'ronakooh@gmail.com';   // only to show a friendly message; the servers decide
+const TOKEN_KEY = 'ekisha_idt';
+let ID_TOKEN = '', ID_EXP = 0, ID_EMAIL = '', gsiReady = false, appStarted = false;
+let signInWaiters = [];
 
-function checkAuth() {
-  const s = sessionStorage.getItem(SESSION_KEY);
-  if (s) { const {ts} = JSON.parse(s); if (Date.now()-ts < SESSION_TTL) return true; sessionStorage.removeItem(SESSION_KEY); }
-  return false;
+function decodeJwt(t) {
+  try { return JSON.parse(decodeURIComponent(escape(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); }
+  catch (e) { return {}; }
 }
-function saveAuth() { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ts: Date.now()})); }
-function showPinScreen() { document.getElementById('pinScreen').style.display='flex'; document.getElementById('app').style.display='none'; setTimeout(()=>document.getElementById('pinInput').focus(),100); }
-function showApp() { document.getElementById('pinScreen').style.display='none'; document.getElementById('app').style.display='block'; try { const t = localStorage.getItem('ekisha_tab'); if (t === 'rail' || t === 'promo') showMainTab(t); } catch (e) {} }
-function submitPin() {
-  const entered = document.getElementById('pinInput').value;
-  if (entered === CORRECT_PIN) { saveAuth(); showApp(); loadStatus(); }
-  else {
-    const b = document.getElementById('pinInput'); b.value=''; b.placeholder='Wrong PIN — try again'; b.style.borderColor='#A32D2D';
-    setTimeout(()=>{b.placeholder='Enter PIN';b.style.borderColor='';},2000);
+function tokenValid() { return ID_TOKEN && Date.now() < ID_EXP - 60000; }
+function loadSavedToken() {
+  try {
+    const s = JSON.parse(sessionStorage.getItem(TOKEN_KEY) || 'null');
+    if (s && s.t && Date.now() < s.exp - 60000) { ID_TOKEN = s.t; ID_EXP = s.exp; ID_EMAIL = s.email || ''; }
+  } catch (e) {}
+}
+function onSignIn(resp) {
+  const p = decodeJwt(resp.credential);
+  if ((p.email || '').toLowerCase() !== ALLOWED_EMAIL) {
+    showSignIn(`${p.email || 'That account'} isn't allowed. Sign in with ${ALLOWED_EMAIL}.`);
+    return;
   }
+  ID_TOKEN = resp.credential; ID_EXP = (p.exp || 0) * 1000; ID_EMAIL = p.email;
+  try { sessionStorage.setItem(TOKEN_KEY, JSON.stringify({t: ID_TOKEN, exp: ID_EXP, email: ID_EMAIL})); } catch (e) {}
+  scheduleRenew();
+  const waiters = signInWaiters; signInWaiters = [];
+  waiters.forEach(fn => fn());
+  if (!appStarted) startApp();
+  else document.getElementById('pinScreen').style.display = 'none';
 }
-window.addEventListener('DOMContentLoaded', ()=>{ if(checkAuth()){showApp();loadStatus();}else{showPinScreen();} });
+function scheduleRenew() {
+  clearTimeout(scheduleRenew.t);
+  const wait = Math.max(30000, ID_EXP - Date.now() - 5 * 60000);
+  scheduleRenew.t = setTimeout(() => { if (gsiReady) google.accounts.id.prompt(); }, wait);
+}
+function initGsi() {
+  if (gsiReady || !(window.google && google.accounts && google.accounts.id)) return false;
+  google.accounts.id.initialize({client_id: GOOGLE_CLIENT_ID, callback: onSignIn, auto_select: true, use_fedcm_for_prompt: true});
+  gsiReady = true;
+  return true;
+}
+function showSignIn(msg) {
+  document.getElementById('pinScreen').style.display = 'flex';
+  document.getElementById('signInMsg').textContent = msg || 'Sign in with your Google account to continue';
+  const draw = () => {
+    if (!initGsi() && !gsiReady) return setTimeout(draw, 200);
+    google.accounts.id.renderButton(document.getElementById('gsiButton'), {theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with'});
+    google.accounts.id.prompt();
+  };
+  draw();
+}
+function signOut() {
+  ID_TOKEN = ''; ID_EXP = 0;
+  try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) {}
+  if (gsiReady) google.accounts.id.disableAutoSelect();
+  location.reload();
+}
+function needSignIn(msg) {
+  return new Promise(res => { signInWaiters.push(res); showSignIn(msg); });
+}
+// fetch() for our own back-ends: adds the sign-in token, and on 401 asks you to sign in again.
+async function apiFetch(url, opts) {
+  opts = Object.assign({}, opts || {});
+  if (!tokenValid()) await needSignIn('Your sign-in expired — sign in again');
+  opts.headers = Object.assign({}, opts.headers || {}, {'Authorization': 'Bearer ' + ID_TOKEN});
+  const res = await fetch(url, opts);
+  if (res.status === 401) {
+    ID_TOKEN = ''; ID_EXP = 0;
+    try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) {}
+    showSignIn('Your sign-in expired — sign in again, then repeat the last action');
+  }
+  return res;
+}
+function showApp() {
+  document.getElementById('pinScreen').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  const who = document.getElementById('whoAmI'); if (who) who.textContent = ID_EMAIL;
+  try { const t = localStorage.getItem('ekisha_tab'); if (t === 'rail' || t === 'promo') showMainTab(t); } catch (e) {}
+}
+function startApp() { appStarted = true; showApp(); loadStatus(); }
+window.addEventListener('DOMContentLoaded', () => {
+  loadSavedToken();
+  if (tokenValid()) { scheduleRenew(); startApp(); } else showSignIn();
+});
 </script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -216,16 +284,13 @@ body.rail-mode .header{background:#2b221b}
 </head>
 <body>
 
-<!-- PIN SCREEN -->
+<!-- SIGN-IN SCREEN -->
 <div id="pinScreen" style="display:none;position:fixed;inset:0;background:#f5f4f0;z-index:9999;flex-direction:column;align-items:center;justify-content:center;padding:2rem">
-  <div style="text-align:center;max-width:280px;width:100%">
+  <div style="text-align:center;max-width:300px;width:100%">
     <div style="font-size:40px;margin-bottom:1rem">🔐</div>
-    <div style="font-size:20px;font-weight:700;margin-bottom:.35rem">Ekisha Budget Control</div>
-    <div style="font-size:13px;color:#888;margin-bottom:2rem">Enter your PIN to continue</div>
-    <input id="pinInput" type="password" inputmode="numeric" maxlength="6" placeholder="Enter PIN"
-      onkeydown="if(event.key==='Enter')submitPin()"
-      style="width:100%;padding:14px;font-size:22px;text-align:center;letter-spacing:8px;border:2px solid #e0ddd6;border-radius:12px;outline:none;background:white;margin-bottom:1rem">
-    <button onclick="submitPin()" style="width:100%;padding:13px;background:#dc305f;color:white;border:none;border-radius:12px;font-size:16px;font-weight:600;cursor:pointer">Unlock</button>
+    <div style="font-size:20px;font-weight:700;margin-bottom:.35rem">Ekisha Control</div>
+    <div id="signInMsg" style="font-size:13px;color:#888;margin-bottom:1.5rem">Sign in with your Google account to continue</div>
+    <div id="gsiButton" style="display:flex;justify-content:center"></div>
   </div>
 </div>
 
@@ -233,7 +298,7 @@ body.rail-mode .header{background:#2b221b}
 <div id="app" style="display:none">
 <div class="header">
   <h1 id="hdrTitle">Ekisha Budget Control</h1>
-  <div class="sub"><span class="dot"></span><span id="headerTime">Loading...</span></div>
+  <div class="sub"><span class="dot"></span><span id="headerTime">Loading...</span><span style="margin-left:auto;opacity:.85"><span id="whoAmI"></span> · <a href="#" onclick="signOut();return false" style="color:#fff">Sign out</a></span></div>
   <div class="maintabs"><button id="mtAds" class="on" onclick="showMainTab('ads')">Ads &amp; budget</button><button id="mtRail" onclick="showMainTab('rail')">👗 Clothing rail</button><button id="mtPromo" onclick="showMainTab('promo')">🧩 Grid promos</button></div>
 </div>
 <div class="body" id="adsTab">
@@ -317,7 +382,7 @@ async function loadStatus() {
   document.getElementById('loadingState').style.display = 'block';
   document.getElementById('mainContent').style.display  = 'none';
   try {
-    const res  = await fetch(`${SERVICE_URL}/?action=status`);
+    const res  = await apiFetch(`${SERVICE_URL}/?action=status`);
     const data = await res.json();
     if (data.status !== 'ok') throw new Error('Bad response');
     campaigns = data.campaigns;
@@ -499,7 +564,7 @@ async function loadPillMetrics() {
   campaigns.forEach(async (c, idx) => {
     try {
       const url  = `${SERVICE_URL}/?action=metrics&campaign=${encodeURIComponent(c.campaign)}&period=${periodAtRequestTime}`;
-      const res  = await fetch(url);
+      const res  = await apiFetch(url);
       const data = await res.json();
       if (periodAtRequestTime !== pillPeriod) return; // period changed again before this response landed — discard
       if (data.status === 'ok') {
@@ -751,7 +816,7 @@ async function loadMetrics(idx, period) {
   content.innerHTML = '<div class="metrics-loading"><div class="metrics-spinner"></div>Loading metrics...</div>';
   try {
     const url  = `${SERVICE_URL}/?action=metrics&campaign=${encodeURIComponent(c.campaign)}&period=${period}`;
-    const res  = await fetch(url);
+    const res  = await apiFetch(url);
     const data = await res.json();
     if (data.status !== 'ok') throw new Error(data.error || 'Bad response');
     metricsCache[cacheKey] = data;
@@ -986,7 +1051,7 @@ async function applyBoost(idx) {
   btn.disabled = true; btn.textContent = 'Applying...';
   try {
     const url  = `${SERVICE_URL}/?action=boost&campaign=${encodeURIComponent(c.campaign)}&multiplier=${mult}&hours=${hrs}`;
-    const res  = await fetch(url);
+    const res  = await apiFetch(url);
     const data = await res.json();
     if (data.status === 'ok') { showToast(`✅ ${c.campaign} → ₹${data.budget_set_rs.toLocaleString('en-IN')}/day for ${hrs}h`,'success'); setTimeout(loadStatus,1000); }
     else showToast(data.error || 'Failed — check logs','error');
@@ -997,7 +1062,7 @@ async function applyBoost(idx) {
 // ── CLEAR BOOST ──
 async function clearBoost(campName) {
   try {
-    const res  = await fetch(`${SERVICE_URL}/?action=clear_boost&campaign=${encodeURIComponent(campName)}`);
+    const res  = await apiFetch(`${SERVICE_URL}/?action=clear_boost&campaign=${encodeURIComponent(campName)}`);
     const data = await res.json();
     if (data.status === 'ok') { showToast('Override cleared','success'); setTimeout(loadStatus,800); }
     else showToast(data.error || 'Failed','error');
@@ -1013,7 +1078,7 @@ async function updateBaseline(idx) {
   btn.disabled = true; btn.textContent = 'Updating...';
   try {
     const url  = `${SERVICE_URL}/?action=set_budget&campaign=${encodeURIComponent(c.campaign)}&budget=${budgetRs}`;
-    const res  = await fetch(url);
+    const res  = await apiFetch(url);
     const data = await res.json();
     if (data.status === 'ok') { showToast(`✅ ${c.campaign} baseline → ₹${budgetRs.toLocaleString('en-IN')}`,'success'); setTimeout(loadStatus,1000); }
     else showToast(data.error || 'Failed — check logs','error');
@@ -1024,8 +1089,7 @@ async function updateBaseline(idx) {
 // ── TOAST ──
 // ── RAIL IMAGES (website clothing rail: generate → review → publish) ──
 const RAIL_URL = 'https://ekisha-rail-350350273853.asia-south1.run.app';
-let railKey = '';
-try { railKey = localStorage.getItem('ekisha_rail_key') || ''; } catch(e) {}
+try { localStorage.removeItem('ekisha_rail_key'); } catch(e) {}   // old key no longer used
 let railData = null;      // { products, anchor, config }
 let railOpenBox = {rules: false, rails: false};
 let railFilter = '';     // '' = all products, otherwise a rail id
@@ -1040,9 +1104,9 @@ function railWrapSet(html) { const w = document.getElementById('railWrap'); if (
 async function railCall(hook, opts) {
   opts = opts || {};
   const qs = new URLSearchParams(Object.assign({hook}, opts.q || {})).toString();
-  const res = await fetch(`${RAIL_URL}/?${qs}`, {
+  const res = await apiFetch(`${RAIL_URL}/?${qs}`, {
     method: opts.body ? 'POST' : 'GET',
-    headers: Object.assign({'X-Rail-Key': railKey}, opts.body ? {'Content-Type': 'application/json'} : {}),
+    headers: opts.body ? {'Content-Type': 'application/json'} : {},
     body: opts.body ? JSON.stringify(opts.body) : undefined
   });
   let data = null;
@@ -1056,7 +1120,7 @@ async function railBlob(path, w, ver) {
   if (railBlobs.has(k)) return railBlobs.get(k);
   const q = new URLSearchParams({hook: 'img', p: path, v: ver || 0});
   if (w) q.set('w', w);
-  const res = await fetch(`${RAIL_URL}/?${q}`, {headers: {'X-Rail-Key': railKey}});
+  const res = await apiFetch(`${RAIL_URL}/?${q}`);
   if (!res.ok) throw new Error('img ' + res.status);
   const url = URL.createObjectURL(await res.blob());
   railBlobs.set(k, url);
@@ -1091,28 +1155,7 @@ function railPreview(view) {
   const img = document.querySelector(`#rl-img-${view}`); if (!img) return;
   img.style.filter = `brightness(${1 + g('bright') / 100}) contrast(${1 + g('contrast') / 100}) saturate(${1 + g('sat') / 100}) sepia(${Math.max(0, g('warm')) / 200}) hue-rotate(${Math.min(0, g('warm')) / 4}deg)`;
 }
-function railInit() { if (!railKey) { railRenderKey(); return; } railRefresh(); }
-
-function railRenderKey(msg) {
-  railWrapSet(`<div class="rl-box">
-    <div class="rl-sub">Rail key</div>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Enter the key you set when deploying the rail service. It is kept only in this browser.</div>
-    ${msg ? `<div class="rl-err">${railEsc(msg)}</div>` : ''}
-    <div class="rl-row"><input id="railKeyIn" class="rl-in" type="password" placeholder="Rail key" onkeydown="if(event.key==='Enter')railSaveKey()">
-    <button class="rl-btn pink" onclick="railSaveKey()">Save</button></div></div>`);
-}
-function railSaveKey() {
-  const v = (document.getElementById('railKeyIn').value || '').trim();
-  if (!v) return;
-  railKey = v;
-  try { localStorage.setItem('ekisha_rail_key', v); } catch(e) {}
-  railRefresh();
-}
-function railForgetKey() {
-  railKey = '';
-  try { localStorage.removeItem('ekisha_rail_key'); } catch(e) {}
-  railRenderKey();
-}
+function railInit() { railRefresh(); }
 
 async function railRefresh() {
   railWrapSet('<div class="metrics-loading"><div class="metrics-spinner"></div>Loading…</div>');
@@ -1120,7 +1163,6 @@ async function railRefresh() {
     railData = await railCall('list');
     railRender();
   } catch(e) {
-    if (/Wrong key|HTTP 401/.test(e.message)) { railRenderKey('Wrong key — try again'); return; }
     railWrapSet(`<div class="rl-err">${railEsc(e.message)}</div><button class="rl-btn" onclick="railRefresh()">↻ Retry</button>`);
   }
 }
@@ -1136,8 +1178,7 @@ function railRender() {
   const d = railData, c = d.config || {};
   let h = `<div class="rl-cfg">Model ${railEsc(c.model)} · ${railEsc(c.size)} · today ${c.used_today}/${c.daily_limit} images
     · style reference: ${d.anchor ? railEsc(d.anchor.handle) : 'automatic (last approved photo of the same kind)'}
-    · <label style="cursor:pointer;text-decoration:underline">upload style reference<input type="file" accept="image/*" hidden onchange="railUploadAnchor(this)"></label>
-    · <a href="#" onclick="railForgetKey();return false" style="color:var(--muted)">change key</a></div>`;
+    · <label style="cursor:pointer;text-decoration:underline">upload style reference<input type="file" accept="image/*" hidden onchange="railUploadAnchor(this)"></label></div>`;
 
   h += `<details class="rl-box" ${railOpenBox.rules ? 'open' : ''} ontoggle="railOpenBox.rules=this.open"><summary style="cursor:pointer;font-size:12px;font-weight:600">House rules — lessons applied to every new photo</summary>
     <div class="rl-meta" style="margin:6px 0">Anything you keep correcting goes here once, e.g. “never add buttons on the back”. Added to every prompt.</div>
@@ -1488,14 +1529,7 @@ let promoForm = null;          // {kind:'tile'|'slot', item:{...}}
 let promoLib = null;           // approved photos from the rail tool
 
 function promoSet(html) { const w = document.getElementById('promoWrap'); if (w) w.innerHTML = html; }
-function promoInit() {
-  if (!railKey) {
-    promoSet(`<div class="rl-box"><div class="rl-sub">Rail key</div><div class="rl-meta" style="margin-bottom:8px">Grid promos use the same key as the clothing rail.</div>
-      <div class="rl-row"><input id="promoKeyIn" class="rl-in" type="password" placeholder="Rail key"><button class="rl-btn pink" onclick="railKey=document.getElementById('promoKeyIn').value.trim();try{localStorage.setItem('ekisha_rail_key',railKey)}catch(e){};promoInit()">Save</button></div></div>`);
-    return;
-  }
-  promoLoad();
-}
+function promoInit() { promoLoad(); }
 async function promoLoad(rollup) {
   if (!promoData) promoSet('<div class="metrics-loading"><div class="metrics-spinner"></div>Loading…</div>');
   try {
@@ -1506,7 +1540,6 @@ async function promoLoad(rollup) {
     if (!promoLib) promoLoadLib();
     promoRender();
   } catch (e) {
-    if (/Wrong key|HTTP 401/.test(e.message)) { railKey = ''; promoInit(); return; }
     promoSet(`<div class="rl-err">${railEsc(e.message)}</div><button class="rl-btn" onclick="promoLoad()">↻ Retry</button>`);
   }
 }
