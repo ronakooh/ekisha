@@ -238,6 +238,7 @@ textarea.rl-in{width:100%;min-height:74px;resize:vertical;line-height:1.4}
 .maintabs{display:flex;gap:6px;margin-top:10px}
 .maintabs button{flex:1;padding:8px 6px;border:1.5px solid rgba(255,255,255,.55);border-radius:9px;background:transparent;color:#fff;font-size:12px;font-weight:600;cursor:pointer}
 .maintabs button.on{background:#fff;color:#1a1a1a;border-color:#fff}
+@media (max-width:520px){.maintabs{flex-wrap:wrap}.maintabs button{flex:1 1 30%}}
 body.rail-mode{--pink:#8a5a2b;--bg:#faf6ef}
 body.rail-mode .header{background:#2b221b}
 #railTab{background:#faf6ef;min-height:70vh}
@@ -325,7 +326,7 @@ body.rail-mode .header{background:#2b221b}
 <div class="header">
   <h1 id="hdrTitle">Ekisha Budget Control</h1>
   <div class="sub"><span class="dot"></span><span id="headerTime">Loading...</span><span style="margin-left:auto;opacity:.85"><span id="whoAmI"></span> · <a href="#" onclick="signOut();return false" style="color:#fff">Sign out</a></span></div>
-  <div class="maintabs"><button id="mtOverview" onclick="showMainTab('overview')">📊 Overview</button><button id="mtAds" class="on" onclick="showMainTab('ads')">Ads &amp; budget</button><button id="mtRail" onclick="showMainTab('rail')">👗 Clothing rail</button><button id="mtPromo" onclick="showMainTab('promo')">🧩 Grid promos</button><button id="mtIntel" onclick="showMainTab('intel')">🔎 Intel</button></div>
+  <div class="maintabs"><button id="mtOverview" onclick="showMainTab('overview')">📊 Overview</button><button id="mtAds" class="on" onclick="showMainTab('ads')">Ads &amp; budget</button><button id="mtRail" onclick="showMainTab('rail')">👗 Clothing rail</button><button id="mtPromo" onclick="showMainTab('promo')">🧩 Grid promos</button><button id="mtIntel" onclick="showMainTab('intel')">🔎 Intel</button><button id="mtLoop" onclick="showMainTab('loop')">🎨 Creatives</button></div>
 </div>
 <div id="overviewTab" style="display:none"><div id="ovWrap"></div></div>
 <div class="body" id="adsTab">
@@ -387,6 +388,164 @@ body.rail-mode .header{background:#2b221b}
 <div class="body" id="promoTab" style="display:none">
   <div id="promoWrap"></div>
 </div>
+<div class="body" id="loopTab" style="display:none">
+  <div id="lpHead">
+    <div class="lp-title">Creative loop</div>
+    <div class="lp-sub">Claude writes briefs from your ad results and Intel → Nano Banana makes the image from the product's own photos → you approve → it becomes a <b>paused</b> ad in <b>Test – Loop</b>.</div>
+    <div class="lp-form">
+      <label>How many <select id="lpCount"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
+      <input id="lpHandles" placeholder="Products (optional): handles, comma separated">
+      <input id="lpNote" placeholder="Note for this round (optional), e.g. focus on festive coords">
+      <button class="lp-btn primary" id="lpBriefBtn" onclick="lpBriefs()">✨ Write briefs</button>
+    </div>
+    <div id="lpMsg" class="lp-msg"></div>
+    <label class="lp-toggle"><input type="checkbox" id="lpShowDone" onchange="lpRender()"> Show approved &amp; rejected</label>
+  </div>
+  <div id="lpList"></div>
+</div>
+<style>
+#loopTab .lp-title{font-size:17px;font-weight:650;margin-bottom:2px}
+#loopTab .lp-sub{font-size:12.5px;color:var(--muted);margin-bottom:10px;line-height:1.45}
+#loopTab .lp-form{display:flex;flex-direction:column;gap:8px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px}
+#loopTab .lp-form label{font-size:13px;display:flex;align-items:center;gap:8px}
+#loopTab input,#loopTab select,#loopTab textarea{font:inherit;font-size:14px;border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:#fff;color:var(--text);width:100%}
+#loopTab select{width:auto}
+#loopTab textarea{min-height:56px;resize:vertical}
+#loopTab .lp-btn{font:inherit;font-size:14px;border:1px solid var(--border);background:#fff;border-radius:9px;padding:9px 12px;cursor:pointer;font-weight:600}
+#loopTab .lp-btn.primary{background:var(--pink);border-color:var(--pink);color:#fff}
+#loopTab .lp-btn.ok{background:var(--green);border-color:var(--green);color:#fff}
+#loopTab .lp-btn:disabled{opacity:.5;cursor:default}
+#loopTab .lp-msg{font-size:13px;margin:8px 2px;min-height:1px}
+#loopTab .lp-msg.err{color:var(--red)}
+#loopTab .lp-toggle{font-size:12.5px;color:var(--muted);display:flex;gap:6px;align-items:center;margin:4px 2px 10px}
+#loopTab .lp-toggle input{width:auto}
+#loopTab .lp-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:12px}
+#loopTab .lp-top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+#loopTab .lp-prod{font-weight:650;font-size:15px;color:var(--text);text-decoration:none}
+#loopTab .lp-chip{font-size:11.5px;border-radius:8px;padding:2px 8px;background:#f1ede8;color:#555;white-space:nowrap}
+#loopTab .lp-chip.review{background:#fbf1d6;color:var(--amber)}
+#loopTab .lp-chip.approved{background:#e6f3ea;color:var(--green)}
+#loopTab .lp-chip.rejected{background:#f8e7e3;color:var(--red)}
+#loopTab .lp-angle{font-size:13px;font-weight:600;margin-top:4px}
+#loopTab .lp-why,#loopTab .lp-scene{font-size:12.5px;color:#555;margin-top:4px;line-height:1.45}
+#loopTab .lp-img{width:100%;border-radius:10px;margin-top:10px;background:#eee;aspect-ratio:4/5;object-fit:cover;display:block}
+#loopTab .lp-vers{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+#loopTab .lp-vers button{font:inherit;font-size:12px;border:1px solid var(--border);background:#fff;border-radius:7px;padding:3px 8px;cursor:pointer}
+#loopTab .lp-vers button.on{border-color:var(--pink);color:var(--pink);font-weight:600}
+#loopTab .lp-qc{font-size:12.5px;margin-top:8px;padding:8px 10px;border-radius:9px;background:#f6f4f0;line-height:1.45}
+#loopTab .lp-qc.pass{background:#e6f3ea}#loopTab .lp-qc.check{background:#fbf1d6}#loopTab .lp-qc.fail{background:#f8e7e3}
+#loopTab .lp-copy{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+#loopTab .lp-copy small{color:var(--muted);font-size:11.5px}
+#loopTab .lp-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#loopTab .lp-actions .lp-btn{flex:1 1 auto}
+#loopTab .lp-busy{font-size:13px;color:var(--muted);margin-top:10px}
+#loopTab .lp-empty{text-align:center;color:var(--muted);padding:30px 10px;font-size:13px}
+</style>
+<script>
+let lpItems = [], lpBusy = {}, lpSel = {}, lpLoaded = false;
+function lpEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])); }
+function lpSay(t, err) { const m = document.getElementById('lpMsg'); m.textContent = t || ''; m.className = 'lp-msg' + (err ? ' err' : ''); }
+async function lpCall(path, body) {
+  const opts = body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
+  const res = await apiFetch(STUDIO_URL + '/loop' + path, opts);
+  let j = {}; try { j = await res.json(); } catch (e) {}
+  if (!res.ok) throw new Error(j.detail || j.error || ('Error ' + res.status));
+  return j;
+}
+function lpInit() { if (!lpLoaded) lpLoad(); }
+async function lpLoad() {
+  document.getElementById('lpList').innerHTML = '<div class="metrics-loading"><div class="metrics-spinner"></div>Loading…</div>';
+  try { const j = await lpCall('/items'); lpItems = j.items || []; lpLoaded = true; lpRender(); }
+  catch (e) { document.getElementById('lpList').innerHTML = `<div class="lp-empty">Could not load: ${lpEsc(e.message)}</div>`; }
+}
+function lpPut(item) { const i = lpItems.findIndex(x => x.id === item.id); if (i >= 0) lpItems[i] = item; else lpItems.unshift(item); }
+async function lpBriefs() {
+  const btn = document.getElementById('lpBriefBtn');
+  const handles = document.getElementById('lpHandles').value.split(',').map(s => s.trim()).filter(Boolean);
+  btn.disabled = true; lpSay('Claude is reading your ad results, Intel and the catalogue… (about a minute)');
+  try {
+    const j = await lpCall('/briefs', {count: +document.getElementById('lpCount').value, handles, note: document.getElementById('lpNote').value});
+    (j.items || []).slice().reverse().forEach(lpPut);
+    lpSay(`${(j.items || []).length} brief(s) ready. Tap “Make image” on each.`);
+    lpRender();
+  } catch (e) { lpSay(e.message, true); }
+  btn.disabled = false;
+}
+async function lpAct(id, kind) {
+  const it = lpItems.find(x => x.id === id); if (!it) return;
+  let path, body, label;
+  if (kind === 'make') { path = `/items/${id}/generate`; body = {}; label = 'Making the image and checking it against the product photos… (1–2 min)'; }
+  if (kind === 'redo') {
+    const note = (document.getElementById('lpNote-' + id) || {}).value || '';
+    if (!note.trim()) { alert('Write what to fix first (e.g. “sleeves are 3/4, not full”).'); return; }
+    path = `/items/${id}/generate`; body = {note}; label = 'Making a new version with your fix… (1–2 min)';
+  }
+  if (kind === 'approve') {
+    const v = lpSel[id] || it.versions.length;
+    if (!confirm(`Create a PAUSED ad in Test – Loop with version ${v}?`)) return;
+    path = `/items/${id}/approve`;
+    body = {version: v, headline: document.getElementById('lpHl-' + id).value, primary_text: document.getElementById('lpPt-' + id).value};
+    label = 'Uploading to Meta and creating the paused ad…';
+  }
+  if (kind === 'reject') {
+    const reason = prompt('Why reject? (Claude uses this next time)', '');
+    if (reason === null) return;
+    path = `/items/${id}/reject`; body = {reason}; label = 'Saving…';
+  }
+  lpBusy[id] = label; lpRender();
+  try { const j = await lpCall(path, body); lpPut(j); delete lpSel[id]; }
+  catch (e) { alert(e.message); }
+  delete lpBusy[id]; lpRender();
+}
+function lpQc(q) {
+  if (!q) return '';
+  if (q.error) return `<div class="lp-qc check">QC: ${lpEsc(q.error)}</div>`;
+  const v = (q.verdict || 'check').toLowerCase();
+  const label = {pass: '✅ Looks right', check: '⚠️ Check closely', fail: '❌ Garment or image is off'}[v] || v;
+  const list = (a, t) => (a && a.length) ? `<div><b>${t}:</b> ${a.map(lpEsc).join('; ')}</div>` : '';
+  return `<div class="lp-qc ${v}"><b>${label}</b> · garment match ${lpEsc(q.garment_match ?? '?')}/10 · looks real ${lpEsc(q.looks_real ?? '?')}/10
+    ${list(q.differences, 'Differences')}${list(q.artefacts, 'Odd bits')}</div>`;
+}
+function lpCard(it) {
+  const b = it.brief || {}, p = it.product || {}, busy = lpBusy[it.id];
+  const vers = it.versions || [];
+  const sel = lpSel[it.id] || vers.length;
+  const v = vers.find(x => x.n === sel);
+  const chip = {brief: 'Brief', review: 'To review', approved: 'Paused ad created', rejected: 'Rejected'}[it.status] || it.status;
+  let h = `<div class="lp-card"><div class="lp-top"><a class="lp-prod" href="${lpEsc(p.url)}" target="_blank" rel="noopener">${lpEsc(p.title)} ↗</a>
+    <span class="lp-chip ${lpEsc(it.status)}">${lpEsc(chip)}</span></div>
+    <div class="lp-angle">${lpEsc(b.angle)}</div><div class="lp-why">Why: ${lpEsc(b.why)}</div><div class="lp-scene">Scene: ${lpEsc(b.scene)}</div>`;
+  if (v) {
+    h += `<img class="lp-img" src="${lpEsc(v.url)}" alt="">`;
+    if (vers.length > 1) h += `<div class="lp-vers">${vers.map(x => `<button class="${x.n === sel ? 'on' : ''}" onclick="lpSel['${it.id}']=${x.n};lpRender()">v${x.n}</button>`).join('')}</div>`;
+    if (v.note) h += `<div class="lp-why">Fix asked: ${lpEsc(v.note)}</div>`;
+    h += lpQc(v.qc);
+  }
+  if (it.last_error) h += `<div class="lp-qc fail">Last try failed: ${lpEsc(it.last_error)}</div>`;
+  if (busy) return h + `<div class="lp-busy"><span class="metrics-spinner" style="display:inline-block;vertical-align:middle;margin-right:6px"></span>${lpEsc(busy)}</div></div>`;
+  if (it.status === 'brief') {
+    h += `<div class="lp-actions"><button class="lp-btn primary" onclick="lpAct('${it.id}','make')">🎨 Make image</button><button class="lp-btn" onclick="lpAct('${it.id}','reject')">✕ Drop</button></div>`;
+  } else if (it.status === 'review') {
+    h += `<div class="lp-copy"><small>Headline (max 40)</small><input id="lpHl-${it.id}" maxlength="40" value="${lpEsc(b.headline)}">
+      <small>Ad text</small><textarea id="lpPt-${it.id}">${lpEsc(b.primary_text)}</textarea>
+      <small>Something wrong? Describe the fix, then tap Redo</small><textarea id="lpNote-${it.id}" placeholder="e.g. print is smaller on the real kurta; make her stand, not sit"></textarea></div>
+      <div class="lp-actions"><button class="lp-btn ok" onclick="lpAct('${it.id}','approve')">✅ Approve v${sel} → paused ad</button>
+      <button class="lp-btn" onclick="lpAct('${it.id}','redo')">↻ Redo</button><button class="lp-btn" onclick="lpAct('${it.id}','reject')">✕ Reject</button></div>`;
+  } else if (it.status === 'approved' && it.ad) {
+    const url = `https://adsmanager.facebook.com/adsmanager/manage/ads?act=345348172&selected_ad_ids=${encodeURIComponent(it.ad.ad_id)}`;
+    h += `<div class="lp-why">Ad ${lpEsc(it.ad.ad_id)} is in Test – Loop, <b>paused</b>. <a href="${url}" target="_blank" rel="noopener">Turn it on in Ads Manager ↗</a></div>`;
+  } else if (it.status === 'rejected') {
+    h += `<div class="lp-why">Reason: ${lpEsc(it.reject_reason || '—')}</div>`;
+  }
+  return h + '</div>';
+}
+function lpRender() {
+  const all = document.getElementById('lpShowDone').checked;
+  const list = lpItems.filter(i => all || i.status === 'brief' || i.status === 'review' || lpBusy[i.id]);
+  document.getElementById('lpList').innerHTML = list.length ? list.map(lpCard).join('')
+    : `<div class="lp-empty">${lpItems.length ? 'Nothing waiting. Tick “Show approved & rejected” to see past ones.' : 'No creatives yet. Tap “Write briefs” to start a round.'}</div>`;
+}
+</script>
 <div id="intelTab" style="display:none">
 <header><div class="top"><div><h1>Creator &amp; competitor intel</h1><div class="sub" id="ci-src"></div></div>
 <button class="btn" id="ci-runbtn" onclick="CI.openRuns()">▶ Run</button></div><nav id="ci-nav"></nav></header>
@@ -1315,7 +1474,8 @@ async function ovInit(force) {
   const intel = ovJson(CI_URL + '/api/data').then(x => { d.intel = x; }).catch(e => { d.errors.intel = e.message; });
   const runs = ovJson(CI_URL + '/api/runs').then(x => { d.runs = x.jobs || {}; }).catch(() => {});
   const studio = ovJson(STUDIO_URL + '/queue').then(x => { d.studio = x.items || []; }).catch(e => { d.errors.studio = e.message; });
-  await Promise.all([camps, orders, intel, runs, studio]);
+  const loop = ovJson(STUDIO_URL + '/loop/items').then(x => { d.loop = x.items || []; }).catch(() => {});
+  await Promise.all([camps, orders, intel, runs, studio, loop]);
   ovData = d; ovAt = Date.now(); ovBusy = false;
   ovRender();
 }
@@ -1347,6 +1507,10 @@ function ovAttention() {
   if (d.orders) {
     const od = (d.orders.pending || []).filter(p => p.type === 'cod' && p.age_hours > COD_TIMEOUT_HOURS);
     if (od.length) out.push(['warn', `${od.length} COD order${od.length > 1 ? 's' : ''} waiting more than ${COD_TIMEOUT_HOURS}h to be confirmed.`]);
+  }
+  if (d.loop) {
+    const wait = d.loop.filter(i => i.status === 'brief' || i.status === 'review').length;
+    if (wait) out.push(['info', `${wait} loop creative${wait > 1 ? 's' : ''} waiting for you. <a href="#" onclick="showMainTab('loop');return false">Review ↗</a>`]);
   }
   if (d.studio) {
     const ready = d.studio.filter(i => i.status === 'ready').length;
@@ -1471,7 +1635,7 @@ function railHydrate() {
 
 // ── key gate + loading ──
 function showMainTab(t) {
-  const tabs = {overview: ['overviewTab', 'mtOverview', 'Ekisha Overview'], ads: ['adsTab', 'mtAds', 'Ekisha Budget Control'], rail: ['railTab', 'mtRail', 'Ekisha Clothing Rail'], promo: ['promoTab', 'mtPromo', 'Ekisha Grid Promos'], intel: ['intelTab', 'mtIntel', 'Ekisha Intel']};
+  const tabs = {overview: ['overviewTab', 'mtOverview', 'Ekisha Overview'], ads: ['adsTab', 'mtAds', 'Ekisha Budget Control'], rail: ['railTab', 'mtRail', 'Ekisha Clothing Rail'], promo: ['promoTab', 'mtPromo', 'Ekisha Grid Promos'], intel: ['intelTab', 'mtIntel', 'Ekisha Intel'], loop: ['loopTab', 'mtLoop', 'Ekisha Creatives']};
   if (!tabs[t]) t = 'ads';
   Object.keys(tabs).forEach(k => {
     document.getElementById(tabs[k][0]).style.display = k === t ? '' : 'none';
@@ -1485,6 +1649,7 @@ function showMainTab(t) {
   if (t === 'promo' && visible) promoInit();
   if (t === 'intel' && visible) CI.start();
   if (t === 'overview' && visible) ovInit();
+  if (t === 'loop' && visible) lpInit();
   window.scrollTo(0, 0);
 }
 function railPreview(view) {
