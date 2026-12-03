@@ -87,7 +87,7 @@ function showApp() {
   document.getElementById('pinScreen').style.display = 'none';
   document.getElementById('app').style.display = 'block';
   const who = document.getElementById('whoAmI'); if (who) who.textContent = ID_EMAIL;
-  try { const t = localStorage.getItem('ekisha_tab'); if (t === 'rail' || t === 'promo') showMainTab(t); } catch (e) {}
+  try { const t = localStorage.getItem('ekisha_tab'); if (t === 'rail' || t === 'promo' || t === 'intel') showMainTab(t); } catch (e) {}
 }
 function startApp() { appStarted = true; showApp(); loadStatus(); }
 window.addEventListener('DOMContentLoaded', () => {
@@ -280,6 +280,9 @@ body.rail-mode .header{background:#2b221b}
 .pm-tab td,.pm-tab th{font-size:11px}
 .pm-thumb{width:30px;height:38px;object-fit:contain;border-radius:4px;background:#f1eee8;vertical-align:middle;margin-right:6px}
 .pm-off{opacity:.45}
+/* ── Intel tab (from Creator Intel) ── */
+#intelTab{--bg:#f7f5f2;--panel:#fff;--ink:#1d1b19;--muted:#6f6a64;--line:#e7e2dc;--accent:#a8432f;--accent-ink:#fff;
+--ok:#2f7a4d;--ok-bg:#e6f3ea;--no:#a33a2c;--no-bg:#f8e7e3;--warn:#8a6200;--warn-bg:#fbf1d6;--chip:#f1ede8;--shadow:0 1px 2px rgba(0,0,0,.05)}#intelTab header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 20px 0}#intelTab h1{font-size:17px;margin:0 0 2px;font-weight:650;letter-spacing:-.01em}#intelTab .sub{color:var(--muted);font-size:12px}#intelTab nav{display:flex;gap:2px;overflow-x:auto;margin-top:10px}#intelTab nav button{background:none;border:0;border-bottom:2px solid transparent;padding:8px 12px;color:var(--muted);font:inherit;cursor:pointer;white-space:nowrap}#intelTab nav button.on{color:var(--ink);border-color:var(--accent);font-weight:600}#intelTab nav .n{font-size:11px;background:var(--chip);border-radius:9px;padding:1px 6px;margin-left:5px;color:var(--muted)}#intelTab main{padding:18px 20px 60px;max-width:1180px;margin:0 auto}#intelTab .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}#intelTab input,#intelTab select,#intelTab textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px}#intelTab textarea{width:100%;min-height:70px;resize:vertical}#intelTab .btn{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:6px 11px;cursor:pointer}#intelTab .btn:hover{border-color:var(--muted)}#intelTab .btn:disabled{opacity:.55;cursor:default}#intelTab .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}#intelTab .btn.ok.on{background:var(--ok-bg);color:var(--ok);border-color:var(--ok);font-weight:600}#intelTab .btn.no.on{background:var(--no-bg);color:var(--no);border-color:var(--no);font-weight:600}#intelTab .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px;box-shadow:var(--shadow)}#intelTab .row{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}#intelTab .handle{font-weight:650;font-size:15px;color:var(--ink);text-decoration:none}#intelTab .handle:hover{color:var(--accent)}#intelTab .score{font-weight:700;font-size:20px;min-width:52px;text-align:center;border-radius:10px;padding:4px 8px;background:var(--chip)}#intelTab .chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}#intelTab .chip{background:var(--chip);border-radius:6px;padding:2px 8px;font-size:12px;color:var(--muted)}#intelTab .chip b{color:var(--ink);font-weight:600}#intelTab .chip.warn{background:var(--warn-bg);color:var(--warn)}#intelTab .summary{margin:4px 0 6px}#intelTab .flags{color:var(--warn);font-size:12.5px}#intelTab .dm{background:var(--bg);border:1px dashed var(--line);border-radius:8px;padding:9px 11px;white-space:pre-wrap;margin-top:8px;font-size:13px}#intelTab .actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}#intelTab .muted{color:var(--muted)}#intelTab .small{font-size:12px}#intelTab table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}#intelTab th,#intelTab td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}#intelTab th{font-size:12px;color:var(--muted);font-weight:600;background:var(--chip)}#intelTab a{color:var(--accent)}#intelTab .lift{font-weight:700}#intelTab .up{color:var(--ok)}#intelTab .down{color:var(--no)}#intelTab .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:10px}#intelTab .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;opacity:0;transition:.2s;pointer-events:none}#intelTab .toast.show{opacity:1}#intelTab .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}#intelTab #ci-runbtn{display:none}#intelTab #ci-runbtn.live::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:6px;animation:ci-pulse 1.2s infinite}@keyframes ci-pulse{50%{opacity:.25}}#intelTab .sheet{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;z-index:20;align-items:flex-end;justify-content:center}#intelTab .sheet.show{display:flex}#intelTab .sheet .card{width:min(520px,100%);margin:0;border-radius:16px 16px 0 0;padding:18px 18px 26px}@media (min-width:641px){#intelTab .sheet{align-items:center}#intelTab .sheet .card{border-radius:16px}}#intelTab .job{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}#intelTab .job:last-of-type{border-bottom:0}#intelTab .st{font-size:12px}#intelTab .st.running{color:var(--ok);font-weight:600}#intelTab .st.failed,#intelTab .st.error{color:var(--no)}#intelTab .empty{color:var(--muted);padding:30px;text-align:center}@media (max-width:640px){#intelTab main{padding:14px}#intelTab header{padding:12px 14px 0}}#intelTab{padding:0 0 3rem;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink)}#intelTab header{position:static;padding:12px 14px 0}#intelTab main{padding:14px;max-width:1180px;margin:0 auto}#intelTab .btn{width:auto;flex:none;font-weight:500;font-size:14px;transition:none}#intelTab .btn.primary{font-weight:600}
 </style>
 </head>
 <body>
@@ -299,7 +302,7 @@ body.rail-mode .header{background:#2b221b}
 <div class="header">
   <h1 id="hdrTitle">Ekisha Budget Control</h1>
   <div class="sub"><span class="dot"></span><span id="headerTime">Loading...</span><span style="margin-left:auto;opacity:.85"><span id="whoAmI"></span> · <a href="#" onclick="signOut();return false" style="color:#fff">Sign out</a></span></div>
-  <div class="maintabs"><button id="mtAds" class="on" onclick="showMainTab('ads')">Ads &amp; budget</button><button id="mtRail" onclick="showMainTab('rail')">👗 Clothing rail</button><button id="mtPromo" onclick="showMainTab('promo')">🧩 Grid promos</button></div>
+  <div class="maintabs"><button id="mtAds" class="on" onclick="showMainTab('ads')">Ads &amp; budget</button><button id="mtRail" onclick="showMainTab('rail')">👗 Clothing rail</button><button id="mtPromo" onclick="showMainTab('promo')">🧩 Grid promos</button><button id="mtIntel" onclick="showMainTab('intel')">🔎 Intel</button></div>
 </div>
 <div class="body" id="adsTab">
   <div id="loadingState" class="loading"><div class="spinner"></div>Connecting to Meta...</div>
@@ -359,6 +362,15 @@ body.rail-mode .header{background:#2b221b}
 </div>
 <div class="body" id="promoTab" style="display:none">
   <div id="promoWrap"></div>
+</div>
+<div id="intelTab" style="display:none">
+<header><div class="top"><div><h1>Creator &amp; competitor intel</h1><div class="sub" id="ci-src"></div></div>
+<button class="btn" id="ci-runbtn" onclick="CI.openRuns()">▶ Run</button></div><nav id="ci-nav"></nav></header>
+<main id="ci-view"></main>
+<div class="sheet" id="ci-sheet" onclick="if(event.target===this)CI.closeRuns()"><div class="card">
+<div class="row"><b>Run now</b><button class="btn" onclick="CI.closeRuns()">Close</button></div>
+<p class="small muted" style="margin:6px 0 4px">Runs in the cloud; you can close this page. The tab refreshes itself when a run finishes.</p>
+<div id="ci-jobs"><div class="empty">Checking…</div></div></div></div>
 </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -1086,6 +1098,161 @@ async function updateBaseline(idx) {
   finally { btn.disabled = false; btn.textContent = 'Update Baseline'; }
 }
 
+const CI_URL = "https://creator-intel-dashboard-uiqibltklq-el.a.run.app";
+const CI = (function(){
+
+const STAGES=["New","Approved","DM sent","Seeded","Posted","Partner","Rejected","Remove"];
+let D={},TAB=localStorage.getItem("ci_tab")||"creators",F={status:"open",q:"",plat:"All",fmt:"",seg:"",rising:false};
+const $=s=>document.querySelector(s),esc=s=>(s??"").toString().replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num=v=>parseFloat((v||"").toString().replace(/[^0-9.\-]/g,""))||0;
+function toast(m){showToast(m, m.startsWith("⚠")?"error":"success")}
+async function api(p,b){const r=await apiFetch(CI_URL+p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});const j=await r.json();if(!r.ok)throw new Error(j.error||"failed");return j}
+async function load(){const _r=await apiFetch(CI_URL+"/api/data");D=await _r.json();if(!_r.ok)throw new Error(D.error||"Could not load");$("#ci-src").textContent="Data: "+D.source;nav();CI.render();
+ if(D.can_run&&!RUNS_STARTED){RUNS_STARTED=true;$("#ci-runbtn").style.display="inline-block";pollRuns()}}
+const JOBDEF=[["trending","Trending now","Women's fashion on YouTube + Instagram · ~10 min"],["weekly","Weekly tracking","Competitor watch, codes & sales · ~5-15 min"],
+ ["monthly","Monthly creator discovery","Finds & scores new creators · 1-2 hrs"]];
+let RUNS={},RUNS_STARTED=false,POLL=null;
+const when=t=>t?new Date(t).toLocaleString([], {day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}):"";
+function jobState(j){const r=RUNS[j]||{};return {running:`Running since ${when(r.started)}`,done:`Last run ${when(r.finished)} ✓`,failed:`Failed ${when(r.finished)} — see Cloud Run logs`,
+ cancelled:`Cancelled ${when(r.finished)}`,never:"Not run in the cloud yet",error:r.error||"Couldn't check"}[r.state]||"…"}
+function drawRuns(){const any=Object.values(RUNS).some(r=>r.state==="running");$("#ci-runbtn").classList.toggle("live",any);$("#ci-runbtn").textContent=any?"Running…":"▶ Run";
+ $("#ci-jobs").innerHTML=JOBDEF.map(([k,l,d])=>{const r=RUNS[k]||{};return `<div class="job"><div><b>${l}</b><div class="small muted">${d}</div>
+ <div class="st ${r.state||""}">${esc(jobState(k))}</div></div><button class="btn primary" ${r.state==="running"?"disabled":""} onclick="CI.startRun('${k}')">${r.state==="running"?"Running":"Run now"}</button></div>`}).join("")}
+async function pollRuns(){clearTimeout(POLL);try{const r=await apiFetch(CI_URL+"/api/runs");const j=await r.json();if(!r.ok)throw new Error(j.error);
+ const was=Object.keys(RUNS).filter(k=>RUNS[k].state==="running");RUNS=j.jobs;
+ const ended=was.filter(k=>RUNS[k]&&RUNS[k].state!=="running");
+ if(ended.length){const k=ended[0];toast(RUNS[k].state==="done"?`${JOBDEF.find(x=>x[0]===k)[1]} finished — refreshed`:`${k} run ${RUNS[k].state}`);await load()}
+ drawRuns()}catch(e){$("#ci-jobs").innerHTML=`<div class="empty">⚠ ${esc(e.message)}</div>`}
+ const fast=$("#ci-sheet").classList.contains("show")||Object.values(RUNS).some(r=>r.state==="running");POLL=setTimeout(pollRuns,fast?15000:120000)}
+function openRuns(){$("#ci-sheet").classList.add("show");drawRuns();pollRuns()}
+function closeRuns(){$("#ci-sheet").classList.remove("show")}
+async function startRun(k){if(k==="monthly"&&!confirm("Monthly discovery takes 1-2 hours and uses your Instagram and Claude quota. Start it now?"))return;
+ try{const r=await api("/api/run",{job:k});toast(r.already?"Already running":"Started — it'll refresh when done");RUNS[k]={state:"running",started:new Date().toISOString()};drawRuns();setTimeout(pollRuns,8000)}
+ catch(e){toast("⚠ "+e.message)}}
+const TABDEF=[["trending","Trending now"],["creators","Creators"],["content","Top content"],["insights","Insights"],["candidates","Competitor brands"],["leaderboard","Competitor creators"],["youtube","YouTube"],["seeds","Seeds & feedback"],["rules","What it learned"]];
+function nav(){$("#ci-nav").innerHTML=TABDEF.map(([k,l])=>{const n=k==="seeds"?(D.seeds||[]).length:(D[k]||[]).length;return `<button class="${k===TAB?"on":""}" onclick="CI.go('${k}')">${l}<span class="n">${n}</span></button>`}).join("")}
+function go(k){TAB=k;localStorage.setItem("ci_tab",k);nav();CI.render();scrollTo(0,0)}
+function render(){({trending,creators,content,insights,candidates,leaderboard,youtube,seeds,rules}[TAB]||creators)()}
+async function setField(tab,key,changes,msg){try{const r=await api("/api/update",{tab,key,changes});const list=D[Object.keys(TABS_JS).find(k=>TABS_JS[k]===tab)];const row=list.find(x=>(x[KEY[tab]]||"").toLowerCase()===key.toLowerCase());Object.assign(row,r.row);toast(msg||"Saved");CI.render();nav()}catch(e){toast("⚠ "+e.message)}}
+const TABS_JS={creators:"Creators",candidates:"Competitor Candidates",leaderboard:"Competitor Leaderboard",youtube:"YouTube Creators",rules:"Learned Rules"};
+const KEY={"Creators":"Handle","Competitor Candidates":"Handle","Competitor Leaderboard":"Handle","YouTube Creators":"Link","Learned Rules":"ID"};
+function copy(t){navigator.clipboard.writeText(t).then(()=>toast("Copied"))}
+
+function creators(){
+ let rows=(D.creators||[]).slice();
+ const open=r=>!["Rejected","Remove"].includes(r.Status);
+ if(F.status==="open")rows=rows.filter(open);else if(F.status!=="all")rows=rows.filter(r=>(r.Status||"New")===F.status);
+ if(F.q)rows=rows.filter(r=>JSON.stringify(r).toLowerCase().includes(F.q.toLowerCase()));
+ rows.sort((a,b)=>num(b.Score)-num(a.Score));
+ const opts=[["open","Open (not rejected)"],["all","All"],...STAGES.map(s=>[s,s])].map(([v,l])=>`<option value="${v}" ${F.status===v?"selected":""}>${l}</option>`).join("");
+ $("#ci-view").innerHTML=`<div class="bar"><select onchange="CI.F.status=this.value;CI.render()">${opts}</select>
+ <input placeholder="Search name, city, product…" value="${esc(F.q)}" oninput="CI.F.q=this.value;CI.render()" style="flex:1;min-width:180px">
+ <span class="muted small">${rows.length} shown · tip: Approve/Reject teaches the app your taste</span></div>`+
+ (rows.length?rows.map(card).join(""):`<div class="empty">No creators here yet. Run <b>python main.py monthly</b>, or change the filter.</div>`);
+}
+function card(r){const h=esc(r.Handle),st=r.Status||"New",fit=[["Fit",r.Fit],["Look",r.Aesthetic],["Audience",r.Audience],["Trust",r.Authenticity]];
+ const bait=num(r["Link-bait %"]);
+ return `<div class="card"><div class="row"><div style="flex:1;min-width:240px">
+ <a class="handle" href="${esc(r.Profile)}" target="_blank" rel="noopener">@${h} ↗</a> <span class="muted small">#${esc(r.Rank)}${r.City?" · "+esc(r.City):""}</span>
+ <div class="chips"><span class="chip"><b>${num(r.Followers).toLocaleString("en-IN")}</b> followers</span><span class="chip">ER <b>${esc(r["Median ER"])}</b></span>
+ <span class="chip"><b>${esc(r["Posts (30d)"])}</b> posts/30d</span>${fit.map(([l,v])=>`<span class="chip">${l} <b>${esc(v)}</b>/10</span>`).join("")}
+ ${bait>=30?`<span class="chip warn">link-bait ${bait}%</span>`:""}${r["Proven with competitors"]?`<span class="chip">✓ worked with ${esc(r["Proven with competitors"])}</span>`:""}
+ ${r["Suggested product"]?`<span class="chip">suggest: <b>${esc(r["Suggested product"])}</b></span>`:""}</div>
+ <div class="summary">${esc(r["Claude summary"])}</div>${r["Red flags"]?`<div class="flags">⚑ ${esc(r["Red flags"])}</div>`:""}
+ ${r["DM draft"]?`<div class="dm">${esc(r["DM draft"])}</div>`:""}
+ </div><div class="score" title="Score out of 100">${Math.round(num(r.Score))}</div></div>
+ <div class="actions" style="margin-top:10px">
+ <button class="btn ok ${st==="Approved"?"on":""}" onclick="CI.setField('Creators','${h}',{Status:'${st==="Approved"?"New":"Approved"}'},'${st==="Approved"?"Undone":"Approved ✓"}')">✓ Approve</button>
+ <button class="btn no ${st==="Rejected"?"on":""}" onclick="CI.setField('Creators','${h}',{Status:'${st==="Rejected"?"New":"Rejected"}'},'${st==="Rejected"?"Undone":"Rejected"}')">✕ Reject</button>
+ <select onchange="CI.setField('Creators','${h}',{Status:this.value})">${STAGES.map(s=>`<option ${s===st?"selected":""}>${s}</option>`).join("")}</select>
+ ${r["DM draft"]?`<button class="btn" onclick='CI.copy(${JSON.stringify(r["DM draft"]||"")})'>Copy DM</button>`:""}
+ <input placeholder="Note (why yes / why not) — teaches the app" value="${esc(r.Notes)}" style="flex:1;min-width:200px"
+  onchange="CI.setField('Creators','${h}',{Notes:this.value},'Note saved')">
+ </div>${r.Code||r["Revenue (₹)"]?`<div class="chips" style="margin-top:8px">${r.Code?`<span class="chip">code <b>${esc(r.Code)}</b></span>`:""}${r.Orders?`<span class="chip"><b>${esc(r.Orders)}</b> orders</span>`:""}${r["Revenue (₹)"]?`<span class="chip">₹<b>${esc(r["Revenue (₹)"])}</b></span>`:""}${r["Posted link"]?`<a class="chip" href="${esc(r["Posted link"])}" target="_blank">their post ↗ ${esc(r["Post lift"])}</a>`:""}${r.Disclosure?`<span class="chip ${r.Disclosure.startsWith("OK")?"":"warn"}">${esc(r.Disclosure)}</span>`:""}</div>`:""}</div>`}
+
+function content(){
+ let rows=(D.content||[]).slice();const plats=["All",...new Set(rows.map(r=>r.Platform))],fmts=[...new Set(rows.map(r=>r.Format))].sort();
+ if(F.plat!=="All")rows=rows.filter(r=>r.Platform===F.plat);if(F.fmt)rows=rows.filter(r=>r.Format===F.fmt);
+ rows.sort((a,b)=>num(b["Lift vs account normal"])-num(a["Lift vs account normal"]));
+ const cats=(D.categories||[]).filter(r=>(r.Platform||"All")===(F.plat==="All"?"All":F.plat)&&r.Dimension==="format").sort((a,b)=>num(b["Median lift"])-num(a["Median lift"]));
+ $("#ci-view").innerHTML=`<div class="bar">${plats.map(p=>`<button class="btn ${F.plat===p?"primary":""}" onclick="CI.F.plat='${p}';CI.render()">${p}</button>`).join("")}
+ <select onchange="CI.F.fmt=this.value;CI.render()"><option value="">All formats</option>${fmts.map(f=>`<option ${F.fmt===f?"selected":""}>${esc(f)}</option>`).join("")}</select>
+ <span class="muted small">Lift = how much better than that account's normal post (1.0× = normal)</span></div>
+ ${cats.length?`<div class="card"><b>What works by format</b> <span class="muted small">(${F.plat==="All"?"both platforms":F.plat}, median lift)</span><div class="chips" style="margin-top:8px">${cats.map(c=>`<span class="chip">${esc(c.Value)} <b class="${num(c["Median lift"])>=1?"up":"down"}">${esc(c["Median lift"])}×</b> · ${esc(c.Posts)} posts</span>`).join("")}</div></div>`:""}
+ <div class="grid">${rows.map(r=>`<div class="card"><div class="row"><div><b>${esc(r.Platform)}</b> · <span class="muted">${esc(r["Account type"])}</span><br>
+ <span class="handle">${esc(r.Account)}</span></div><div class="lift ${num(r["Lift vs account normal"])>=1?"up":"down"}" style="font-size:18px">${esc(r["Lift vs account normal"])}×</div></div>
+ <div class="chips"><span class="chip">${esc(r.Format)}</span><span class="chip">${esc(r.Product)}</span><span class="chip">${esc(r.Theme)}</span><span class="chip">${esc(r.Date)}</span></div>
+ <div class="small muted">${esc(r.Metric)}</div><div class="small" style="margin:6px 0">${esc((r["Caption / title"]||"").slice(0,180))}</div>
+ <a class="btn" href="${esc(r.Link)}" target="_blank" rel="noopener">Open ${r.Platform==="YouTube"?"video":"post"} ↗</a></div>`).join("")||`<div class="empty">No content analysed yet — run <b>python main.py monthly</b>.</div>`}</div>`}
+
+function trending(){
+ const all=(D.trending||[]).map(r=>({...r,List:r.List||r.Platform}));const lists=["All",...new Set(all.map(r=>r.List))];
+ if(!lists.includes(F.plat))F.plat="All";
+ let rows=all.filter(r=>(F.plat==="All"||r.List===F.plat)&&(!F.seg||r.Segment===F.seg)&&(!F.fmt||r.Format===F.fmt)&&(!F.rising||r.Rising==="Yes"));
+ if(F.plat==="All")rows.sort((a,b)=>num(a.Rank)-num(b.Rank));
+ const segs=[...new Set(all.map(r=>r.Segment).filter(Boolean))].sort(),fmts=[...new Set(all.map(r=>r.Format).filter(Boolean))].sort();
+ const notes=(D.trendnotes||[]).slice().sort((a,b)=>(b.Key||"").localeCompare(a.Key||""));const last=notes.length?notes[0].Date:"";
+ const big=n=>{n=num(n);return n>=1e6?(n/1e6).toFixed(1)+"M":n>=1e3?(n/1e3).toFixed(n>=1e4?0:1)+"k":n};
+ const short=l=>l.replace("Instagram · ","IG ").replace("YouTube trending chart","YT chart");
+ const metric=r=>r["Lift vs account"]!==""&&r["Lift vs account"]!=null?[`${esc(r["Lift vs account"])}× usual`,`${big(r.Likes)} likes · ${big(r.Comments)} comments`]
+  :r.Views!==""?[`${big(r["Per day"])} views/day`,`${big(r.Views)} views total`]:[`${big(r["Per day"])}/day`,`${big(r.Likes)} likes · ${big(r.Comments)} comments`];
+ $("#ci-view").innerHTML=`<div class="bar">${lists.map(p=>`<button class="btn ${F.plat===p?"primary":""}" onclick="CI.F.plat='${esc(p)}';CI.render()">${esc(short(p))}</button>`).join("")}</div>
+ <div class="bar"><select onchange="CI.F.seg=this.value;CI.render()"><option value="">All segments</option>${segs.map(x=>`<option ${F.seg===x?"selected":""}>${esc(x)}</option>`).join("")}</select>
+ <select onchange="CI.F.fmt=this.value;CI.render()"><option value="">All formats</option>${fmts.map(f=>`<option ${F.fmt===f?"selected":""}>${esc(f)}</option>`).join("")}</select>
+ <button class="btn ${F.rising?"primary":""}" onclick="CI.F.rising=!F.rising;CI.render()">🔥 Rising this week</button>
+ <span class="muted small">${rows.length} shown · ranked by momentum (per day); fashion accounts by "× their usual post"</span></div>
+ ${notes.length?`<div class="card"><b>What's trending</b> <span class="muted small">${esc(last)}</span><ol style="margin:8px 0 0;padding-left:20px">${notes.filter(n=>n.Date===last).map(n=>`<li style="margin-bottom:6px">${esc(n.Trend)}</li>`).join("")}</ol></div>`:""}
+ <div class="grid">${rows.map(r=>{const[m1,m2]=metric(r);return `<div class="card"><div class="row"><div><b>#${esc(r.Rank)} ${esc(short(r.List))}</b> · <span class="muted">${esc(r.Type)}</span>${r.Rising==="Yes"?' <span class="chip warn">🔥 rising</span>':""}<br>
+ <span class="small muted">${esc(r.Account||r["Found via"])} · ${esc(r.Date)}</span></div>
+ <div style="text-align:right"><div class="lift up" style="font-size:17px">${m1}</div><div class="small muted">${m2}</div></div></div>
+ <div class="chips">${r.Segment?`<span class="chip"><b>${esc(r.Segment)}</b></span>`:""}${[r.Format,r.Product!=="none"?r.Product:"",r.Theme].filter(Boolean).map(x=>`<span class="chip">${esc(x)}</span>`).join("")}<span class="chip">via ${esc(r["Found via"])}</span></div>
+ <div class="small" style="margin:6px 0">${esc((r["Title / caption"]||"").slice(0,170))}</div>
+ <a class="btn" href="${esc(r.Link)}" target="_blank" rel="noopener">Open ${r.Platform==="YouTube"?(r.Type==="Short"?"Short":"video"):"post"} ↗</a></div>`}).join("")||`<div class="empty">Nothing here yet — tap ▶ Run → Trending now${F.rising||F.seg||F.fmt?", or clear the filters":""}.</div>`}</div>`}
+
+function insights(){const rows=(D.insights||[]).slice().sort((a,b)=>(b.Key||"").localeCompare(a.Key||""));const dates=[...new Set(rows.map(r=>r.Date))];
+ $("#ci-view").innerHTML=dates.map(d=>`<div class="card"><b>${esc(d)}</b><ol style="margin:8px 0 0;padding-left:20px">${rows.filter(r=>r.Date===d).map(r=>`<li style="margin-bottom:8px">${esc(r.Insight)}</li>`).join("")}</ol></div>`).join("")||`<div class="empty">No insights yet.</div>`}
+
+function candidates(){const rows=(D.candidates||[]);
+ $("#ci-view").innerHTML=`<p class="muted small">Brands that creators in your space keep tagging. Approve → added to your competitor list on the next run. Reject → never shown again.</p>`+(rows.length?`<table><tr><th>Brand</th><th>Tier</th><th>Why</th><th>Decision</th></tr>${rows.map(r=>{const h=esc(r.Handle),d=(r.Decision||"").toLowerCase();return `<tr>
+ <td><a class="handle" href="${esc(r.Profile)}" target="_blank">@${h} ↗</a><div class="small muted">${num(r.Followers).toLocaleString("en-IN")} followers · ${esc(r.Category)}</div></td>
+ <td><span class="chip">${esc(r.Tier)}</span><div class="small muted">${esc(r["Price band"])}</div></td><td class="small">${esc(r.Reason)}<div class="muted">${esc(r["Example creators"])}</div></td>
+ <td class="actions"><button class="btn ok ${d.startsWith("approve")?"on":""}" onclick="CI.setField('Competitor Candidates','${h}',{Decision:'${d.startsWith("approve")?"":"Approve"}'})">✓</button>
+ <button class="btn no ${d.startsWith("reject")?"on":""}" onclick="CI.setField('Competitor Candidates','${h}',{Decision:'${d.startsWith("reject")?"":"Reject"}'})">✕</button></td></tr>`}).join("")}</table>`:`<div class="empty">No candidate brands yet.</div>`)}
+
+function leaderboard(){const rows=(D.leaderboard||[]).slice().sort((a,b)=>num(b["Leaderboard score"])-num(a["Leaderboard score"]));
+ $("#ci-view").innerHTML=`<p class="muted small">Creators who already work with your competitors, ranked by repeat bookings and how well their collabs performed.</p>`+(rows.length?`<table><tr><th>Creator</th><th>Score</th><th>Brands</th><th>Collabs</th><th>Lift</th><th>Best post</th></tr>${rows.map(r=>`<tr>
+ <td><a class="handle" href="${esc(r.Profile)}" target="_blank">@${esc(r.Handle)} ↗</a><div class="small muted">${r.Followers?num(r.Followers).toLocaleString("en-IN")+" followers":""}</div></td>
+ <td><b>${esc(r["Leaderboard score"])}</b></td><td class="small">${esc(r["Brands worked with"])}${r["Repeat bookings"]?`<div class="muted">repeat: ${esc(r["Repeat bookings"])}</div>`:""}</td>
+ <td>${esc(r["# collab posts"])}</td><td class="small">brand ${esc(r["Lift on brand feed"])||"–"}× · hers ${esc(r["Lift on her feed"])||"–"}×</td>
+ <td>${r["Best collab post"]?`<a href="${esc(r["Best collab post"])}" target="_blank">open ↗</a>`:""}</td></tr>`).join("")}</table>`:`<div class="empty">No competitor collaborators found yet.</div>`)}
+
+function youtube(){const rows=(D.youtube||[]);
+ $("#ci-view").innerHTML=rows.length?`<table><tr><th>Channel</th><th>Subs</th><th>Typical views</th><th>Instagram</th><th>Found by</th></tr>${rows.map(r=>`<tr>
+ <td><a href="${esc(r.Link)}" target="_blank">${esc(r.Channel)} ↗</a></td><td>${num(r.Subscribers).toLocaleString("en-IN")}</td><td>${num(r["Median views (sampled)"]).toLocaleString("en-IN")}</td>
+ <td>${r.Instagram?`<a href="https://instagram.com/${esc(r.Instagram)}" target="_blank">@${esc(r.Instagram)} ↗</a><div class="small muted">${esc(r["Instagram source"])}</div>`:`<span class="muted">—</span>`}</td>
+ <td class="small muted">${esc(r["Found by query"])}</td></tr>`).join("")}</table>`:`<div class="empty">YouTube discovery hasn't run yet.</div>`}
+
+function seeds(){const s=(D.seeds||[]),f=(D.feedback||[]).filter(r=>!(r.Feedback||"").startsWith("(example)"));
+ $("#ci-view").innerHTML=`<div class="grid"><div class="card"><b>Seed creators</b><p class="small muted">Creators you like. The app scores them and finds similar creators through them.</p>
+ <div class="actions"><input id="ci-seed" placeholder="instagram username" style="flex:1"><button class="btn primary" onclick="CI.addSeed()">Add</button></div>
+ <div class="chips" style="margin-top:10px">${s.map(r=>`<a class="chip" href="https://instagram.com/${esc(r.Handle)}" target="_blank">@${esc(r.Handle)}</a>`).join("")||'<span class="muted small">none yet</span>'}</div></div>
+ <div class="card"><b>Tell the app what to change</b><p class="small muted">Plain English, e.g. "only creators above 10k", "skip festive glam", "add Pune as a priority city".</p>
+ <textarea id="ci-fb" placeholder="Your instruction…"></textarea><div class="actions" style="margin-top:8px"><button class="btn primary" onclick="CI.addFb()">Save</button>
+ <button class="btn" onclick="CI.learnNow()">Apply now</button><span class="small muted">or it applies on the next run</span></div>
+ ${f.slice(-8).reverse().map(r=>`<div class="small" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">“${esc(r.Feedback)}”<br><span class="muted">${esc(r.Status||"waiting")}${r["What Claude understood"]?" — "+esc(r["What Claude understood"]):""}</span></div>`).join("")}</div></div>`}
+async function addSeed(){const v=$("#ci-seed").value;try{await api("/api/append",{tab:"Seed Creators",row:{Handle:v}});toast("Added");await load()}catch(e){toast("⚠ "+e.message)}}
+async function addFb(){const v=$("#ci-fb").value;try{await api("/api/append",{tab:"Feedback",row:{Feedback:v}});toast("Saved — applies on next run");await load()}catch(e){toast("⚠ "+e.message)}}
+async function learnNow(){toast("Applying…");try{const r=await api("/api/learn",{});toast(`Done · ${r.rules} active rules`);await load()}catch(e){toast("⚠ "+e.message)}}
+
+function rules(){const rows=(D.rules||[]);
+ $("#ci-view").innerHTML=`<p class="muted small">Rules the app follows when scoring. Switch any off; it won't be re-suggested.</p>`+(rows.length?rows.map(r=>`<div class="card row"><div style="flex:1">${esc(r.Rule)}<div class="small muted">${esc(r.Source)} · ${esc(r.Added)}</div></div>
+ <button class="btn ${r.Active==="N"?"no on":"ok on"}" onclick="CI.setField('Learned Rules','${esc(r.ID)}',{Active:'${r.Active==="N"?"Y":"N"}'},'${r.Active==="N"?"Rule on":"Rule off"}')">${r.Active==="N"?"Off":"On"}</button></div>`).join(""):`<div class="empty">Nothing learned yet — approve/reject a few creators with notes.</div>`)}
+
+let started=false;
+async function start(){ if(started) return; started=true; $("#ci-view").innerHTML='<div class="empty">Loading…</div>'; try{ await load(); } catch(e){ started=false; $("#ci-view").innerHTML=`<div class="empty">⚠ ${esc(e.message)} <button class="btn" onclick="CI.start()">Retry</button></div>`; } }
+return {F, render, setField, go, copy, addFb, addSeed, closeRuns, openRuns, learnNow, startRun, load, start};
+})();
+
 // ── TOAST ──
 // ── RAIL IMAGES (website clothing rail: generate → review → publish) ──
 const RAIL_URL = 'https://ekisha-rail-350350273853.asia-south1.run.app';
@@ -1136,7 +1303,7 @@ function railHydrate() {
 
 // ── key gate + loading ──
 function showMainTab(t) {
-  const tabs = {ads: ['adsTab', 'mtAds', 'Ekisha Budget Control'], rail: ['railTab', 'mtRail', 'Ekisha Clothing Rail'], promo: ['promoTab', 'mtPromo', 'Ekisha Grid Promos']};
+  const tabs = {ads: ['adsTab', 'mtAds', 'Ekisha Budget Control'], rail: ['railTab', 'mtRail', 'Ekisha Clothing Rail'], promo: ['promoTab', 'mtPromo', 'Ekisha Grid Promos'], intel: ['intelTab', 'mtIntel', 'Ekisha Intel']};
   if (!tabs[t]) t = 'ads';
   Object.keys(tabs).forEach(k => {
     document.getElementById(tabs[k][0]).style.display = k === t ? '' : 'none';
@@ -1148,6 +1315,7 @@ function showMainTab(t) {
   const visible = document.getElementById('app').style.display !== 'none';
   if (t === 'rail' && visible) railInit();
   if (t === 'promo' && visible) promoInit();
+  if (t === 'intel' && visible) CI.start();
   window.scrollTo(0, 0);
 }
 function railPreview(view) {
