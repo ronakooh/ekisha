@@ -418,7 +418,7 @@ async function loadCapiQueue() {
   if (!summaryEl || !tableWrap) return;
 
   try {
-    const res  = await fetch(`${CAPI_RELAY_URL}/?hook=status&sent_days=${capiSentPeriod}&cancelled_days=${capiCancelledPeriod}`);
+    const res  = await apiFetch(`${CAPI_RELAY_URL}/?hook=status&sent_days=${capiSentPeriod}&cancelled_days=${capiCancelledPeriod}`);
     const data = await res.json();
     if (data.status !== 'ok') throw new Error('Bad response');
 
