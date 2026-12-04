@@ -393,6 +393,14 @@ body.rail-mode .header{background:#2b221b}
     <div class="lp-title">Creative loop</div>
     <div class="lp-sub">Claude writes briefs from your ad results and Intel → Nano Banana makes the image from the product's own photos → you approve → it becomes a <b>paused</b> ad in <b>Test – Loop</b>.</div>
     <div class="lp-form">
+      <div class="lp-step">1 · What should we make?</div>
+      <div class="lp-hint">See what's working in your ads and what's trending on YouTube &amp; Instagram, then pick directions — or write your own.</div>
+      <button class="lp-btn" id="lpIdeasBtn" onclick="lpIdeas()">🔍 Show what's working</button>
+      <div id="lpIdeas"></div>
+      <textarea id="lpOwn" placeholder="Your own idea (optional), e.g. mother–daughter matching at a Diwali lunch; show the side pockets"></textarea>
+    </div>
+    <div class="lp-form" style="margin-top:10px">
+      <div class="lp-step">2 · Write the briefs</div>
       <label>How many <select id="lpCount"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
       <input id="lpHandles" placeholder="Products (optional): paste product links, comma separated">
       <input id="lpNote" placeholder="Note for this round (optional), e.g. focus on festive coords">
@@ -431,6 +439,7 @@ body.rail-mode .header{background:#2b221b}
 #loopTab .lp-img{width:100%;border-radius:10px;margin-top:10px;background:#eee;aspect-ratio:4/5;object-fit:cover;display:block}
 #loopTab .lp-vers{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
 #loopTab .lp-vers button{font:inherit;font-size:12px;border:1px solid var(--border);background:#fff;border-radius:7px;padding:3px 8px;cursor:pointer}
+#loopTab .lp-dl{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--pink);text-decoration:none;border:1px solid var(--border);border-radius:7px;padding:3px 9px;background:#fff}
 #loopTab .lp-vers button.on{border-color:var(--pink);color:var(--pink);font-weight:600}
 #loopTab .lp-qc{font-size:12.5px;margin-top:8px;padding:8px 10px;border-radius:9px;background:#f6f4f0;line-height:1.45}
 #loopTab .lp-qc.pass{background:#e6f3ea}#loopTab .lp-qc.check{background:#fbf1d6}#loopTab .lp-qc.fail{background:#f8e7e3}
@@ -438,6 +447,21 @@ body.rail-mode .header{background:#2b221b}
 #loopTab .lp-copy small{color:var(--muted);font-size:11.5px}
 #loopTab .lp-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 #loopTab .lp-actions .lp-btn{flex:1 1 auto}
+#loopTab .lp-step{font-size:14px;font-weight:650}
+#loopTab .lp-hint{font-size:12.5px;color:var(--muted);line-height:1.4}
+#loopTab .lp-sec{margin-top:6px}
+#loopTab .lp-sec h4{font-size:13px;margin:6px 0 4px}
+#loopTab .lp-sec ul{margin:0 0 0 18px;font-size:12.5px;line-height:1.45}
+#loopTab .lp-sec li span{color:var(--muted)}
+#loopTab .lp-ads{display:flex;gap:8px;overflow-x:auto;padding:2px 0 4px}
+#loopTab .lp-ad{flex:0 0 108px;font-size:11px;line-height:1.3;color:#555}
+#loopTab .lp-ad img{width:108px;height:108px;object-fit:cover;border-radius:8px;background:#eee;display:block;margin-bottom:3px}
+#loopTab .lp-ad b{color:var(--text)}
+#loopTab .lp-dir{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--border);border-radius:10px;padding:9px 10px;margin-top:6px;cursor:pointer;font-size:13px;line-height:1.4}
+#loopTab .lp-dir input{width:auto;margin-top:3px}
+#loopTab .lp-dir.on{border-color:var(--pink);background:#fdf3f6}
+#loopTab .lp-dir small{display:block;color:var(--muted);font-size:12px}
+#loopTab .lp-src{font-size:10.5px;border-radius:6px;padding:1px 6px;background:#f1ede8;color:#555;margin-left:4px;font-weight:500}
 #loopTab .lp-busy{font-size:13px;color:var(--muted);margin-top:10px}
 #loopTab .lp-empty{text-align:center;color:var(--muted);padding:30px 10px;font-size:13px}
 </style>
@@ -452,7 +476,33 @@ async function lpCall(path, body) {
   if (!res.ok) throw new Error(j.detail || j.error || ('Error ' + res.status));
   return j;
 }
+let lpIdeaData = null;
 function lpInit() { if (!lpLoaded) lpLoad(); }
+async function lpIdeas() {
+  const btn = document.getElementById('lpIdeasBtn'), box = document.getElementById('lpIdeas');
+  btn.disabled = true;
+  box.innerHTML = '<div class="lp-busy"><span class="metrics-spinner" style="display:inline-block;vertical-align:middle;margin-right:6px"></span>Reading your ads and Intel… (about a minute)</div>';
+  try { lpIdeaData = await lpCall('/ideas', {note: document.getElementById('lpNote').value}); lpIdeasRender(); }
+  catch (e) { box.innerHTML = `<div class="lp-msg err">${lpEsc(e.message)}</div>`; }
+  btn.disabled = false; btn.textContent = '🔍 Refresh';
+}
+function lpIdeasRender() {
+  const d = lpIdeaData; if (!d) return;
+  const list = (a, t) => a && a.length ? `<div class="lp-sec"><h4>${t}</h4><ul>${a.map(x => `<li>${lpEsc(x.point)} <span>— ${lpEsc(x.evidence)}</span></li>`).join('')}</ul></div>` : '';
+  const ads = (d.top_ads || []).filter(a => a.ad).map(a => `<div class="lp-ad">${a.thumb ? `<img src="${lpEsc(a.thumb)}" alt="" loading="lazy">` : '<div style="width:108px;height:108px;border-radius:8px;background:#eee;margin-bottom:3px"></div>'}<b>${lpEsc(a.ad)}</b><br>${a.roas}x · ₹${(a.spend || 0).toLocaleString('en-IN')}${a.format ? ' · ' + lpEsc(a.format) : ''}</div>`).join('');
+  const src = {ads: 'your ads', trend: 'trend', both: 'ads + trend'};
+  document.getElementById('lpIdeas').innerHTML =
+    (ads ? `<div class="lp-sec"><h4>Top-spend ads, last 14 days</h4><div class="lp-ads">${ads}</div></div>` : '') +
+    list(d.working, '✅ Working') + list(d.not_working, '❌ Not working') +
+    (d.intel_used ? list(d.trends, '📈 Trending on YouTube & Instagram') : '<div class="lp-hint" style="margin-top:6px">Intel could not be read this time, so trends are missing.</div>') +
+    `<div class="lp-sec"><h4>Pick one or more directions</h4>${(d.directions || []).map((x, i) => `<label class="lp-dir" id="lpDirL${i}"><input type="checkbox" id="lpDir${i}" onchange="document.getElementById('lpDirL${i}').classList.toggle('on',this.checked)"><div><b>${lpEsc(x.title)}</b><span class="lp-src">${lpEsc(src[x.source] || x.source || '')}</span><small>${lpEsc(x.what)}</small><small>Why: ${lpEsc(x.why)}</small></div></label>`).join('')}</div>`;
+}
+function lpChosen() {
+  const out = [];
+  ((lpIdeaData || {}).directions || []).forEach((x, i) => { const c = document.getElementById('lpDir' + i); if (c && c.checked) out.push(`${x.title}: ${x.what}`); });
+  const own = document.getElementById('lpOwn').value.trim(); if (own) out.push('Owner\'s own idea: ' + own);
+  return out;
+}
 async function lpLoad() {
   document.getElementById('lpList').innerHTML = '<div class="metrics-loading"><div class="metrics-spinner"></div>Loading…</div>';
   try { const j = await lpCall('/items'); lpItems = j.items || []; lpLoaded = true; lpRender(); }
@@ -464,7 +514,7 @@ async function lpBriefs() {
   const handles = document.getElementById('lpHandles').value.split(',').map(s => s.trim()).filter(Boolean);
   btn.disabled = true; lpSay('Claude is reading your ad results, Intel and the catalogue… (about a minute)');
   try {
-    const j = await lpCall('/briefs', {count: +document.getElementById('lpCount').value, handles, note: document.getElementById('lpNote').value});
+    const j = await lpCall('/briefs', {count: +document.getElementById('lpCount').value, handles, note: document.getElementById('lpNote').value, directions: lpChosen()});
     (j.items || []).slice().reverse().forEach(lpPut);
     lpSay(`${(j.items || []).length} brief(s) ready. Tap “Make image” on each.`);
     lpRender();
@@ -514,10 +564,10 @@ function lpCard(it) {
   const chip = {brief: 'Brief', review: 'To review', approved: 'Paused ad created', rejected: 'Rejected'}[it.status] || it.status;
   let h = `<div class="lp-card"><div class="lp-top"><a class="lp-prod" href="${lpEsc(p.url)}" target="_blank" rel="noopener">${lpEsc(p.title)} ↗</a>
     <span class="lp-chip ${lpEsc(it.status)}">${lpEsc(chip)}</span></div>
-    <div class="lp-angle">${lpEsc(b.angle)}</div><div class="lp-why">Why: ${lpEsc(b.why)}</div><div class="lp-scene">Scene: ${lpEsc(b.scene)}</div>`;
+    <div class="lp-angle">${lpEsc(b.angle)}</div>${(it.directions || []).length ? `<div class="lp-why">Direction: ${it.directions.map(lpEsc).join(' · ')}</div>` : ''}<div class="lp-why">Why: ${lpEsc(b.why)}</div><div class="lp-scene">Scene: ${lpEsc(b.scene)}</div>`;
   if (v) {
     h += `<img class="lp-img" src="${lpEsc(v.url)}" alt="">`;
-    if (vers.length > 1) h += `<div class="lp-vers">${vers.map(x => `<button class="${x.n === sel ? 'on' : ''}" onclick="lpSel['${it.id}']=${x.n};lpRender()">v${x.n}</button>`).join('')}</div>`;
+    h += `<div class="lp-vers">${vers.length > 1 ? vers.map(x => `<button class="${x.n === sel ? 'on' : ''}" onclick="lpSel['${it.id}']=${x.n};lpRender()">v${x.n}</button>`).join('') : ''}<a class="lp-dl" href="${lpEsc(v.download_url || v.url)}" download>⬇ Download v${v.n}</a></div>`;
     if (v.note) h += `<div class="lp-why">Fix asked: ${lpEsc(v.note)}</div>`;
     h += lpQc(v.qc);
   }
