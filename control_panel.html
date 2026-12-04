@@ -669,12 +669,20 @@ function lpIgBlock(it) {
       ${u ? `<div class="lp-hint">Your usual post: ❤️ ${u.likes} · 💬 ${u.comments} (last ${u.posts})</div>` : ''}
       ${p.child ? `<div class="lp-why">✅ Running as an ad — see Running tests.</div>` : `<div class="lp-actions"><button class="lp-btn ok" onclick="lpIgAd('${it.id}',${p.n})">Make ad from this post</button></div>`}</div>`;
   });
-  if (lpIgOpen[it.id] || (it.ig_draft && !posts.length)) {
+  (it.ig_scheduled || []).filter(x => x.status === 'scheduled' || x.status === 'failed' || x.status === 'posting').forEach(x => {
+    const t = new Date(x.time).toLocaleString('en-IN', {weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'});
+    h += `<div class="lp-igpost">${x.status === 'failed' ? `⚠️ <b>Scheduled ${x.kind} failed</b> (${lpEsc(t)}): ${lpEsc(x.error || '')}`
+      : x.status === 'posting' ? `⏳ Posting the ${x.kind} now…`
+      : `🗓 <b>${x.kind === 'reel' ? 'Reel' : 'Image v' + x.number} scheduled</b> for ${lpEsc(t)} <button class="lp-mini" onclick="lpIgCancel('${it.id}','${x.sid}')">Cancel</button>`}</div>`;
+  });
+  if (lpIgOpen[it.id] || (it.ig_draft && !posts.length && !(it.ig_scheduled || []).some(x => x.status === 'scheduled'))) {
     const vers = it.versions || [], reels = it.reels || [];
     const opts = vers.map(x => `<option value="image:${x.n}"${x.n === (lpSel[it.id] || vers.length) ? ' selected' : ''}>Image v${x.n}</option>`).concat(reels.map(r => `<option value="reel:${r.n}">Reel ${r.n} (${r.seconds}s)</option>`)).join('');
     h += `<div class="lp-copy"><small>Caption (edit freely)</small><textarea id="lpCap-${it.id}" style="min-height:140px">${lpEsc(it.ig_draft || '')}</textarea>
       <small>What to post</small><select id="lpIgWhat-${it.id}">${opts}</select>
-      <div class="lp-actions"><button class="lp-btn ok" onclick="lpIgPost('${it.id}')">📱 Post now on Instagram</button><button class="lp-btn" onclick="lpIgDraft('${it.id}')">↻ New caption</button></div></div>`;
+      <small>When</small><div class="lp-reelopts" style="margin-top:0"><select id="lpIgWhen-${it.id}" onchange="lpIgWhenChange('${it.id}')"><option value="now">Post now</option><option value="later">Schedule</option></select>
+      <input type="datetime-local" id="lpIgTime-${it.id}" value="${lpDefaultTime()}" style="display:none;width:auto"></div>
+      <div class="lp-actions"><button class="lp-btn ok" id="lpIgGo-${it.id}" onclick="lpIgPost('${it.id}')">📱 Post now on Instagram</button><button class="lp-btn" onclick="lpIgDraft('${it.id}')">↻ New caption</button></div></div>`;
   } else {
     h += `<div class="lp-hint">Post it on your feed, let it collect likes and comments for 2–3 days, then run the ad on that same post.</div>
       <div class="lp-actions"><button class="lp-btn" onclick="lpIgDraft('${it.id}')">${posts.length ? '📱 Post again' : '📱 Post to Instagram first'}</button></div>`;
@@ -686,12 +694,42 @@ async function lpIgDraft(id) {
   try { lpPut(await lpCall(`/items/${id}/ig-draft`, {})); lpIgOpen[id] = true; } catch (e) { alert(e.message); }
   delete lpBusy[id]; lpRender();
 }
+function lpDefaultTime() {   // tomorrow 7:30 PM, a good time for Ekisha's audience
+  const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(19, 30, 0, 0);
+  const z = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T19:30`;
+}
+function lpIgWhenChange(id) {
+  const later = document.getElementById('lpIgWhen-' + id).value === 'later';
+  document.getElementById('lpIgTime-' + id).style.display = later ? '' : 'none';
+  document.getElementById('lpIgGo-' + id).textContent = later ? '🗓 Schedule post' : '📱 Post now on Instagram';
+}
+function lpWithOffset(local) {   // "2026-12-06T19:30" -> "2026-12-06T19:30:00+05:30"
+  const off = -new Date(local).getTimezoneOffset(), sg = off >= 0 ? '+' : '-', a = Math.abs(off);
+  return `${local}:00${sg}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')}`;
+}
 async function lpIgPost(id) {
   const caption = document.getElementById('lpCap-' + id).value, what = document.getElementById('lpIgWhat-' + id).value.split(':');
-  if (!confirm(`Post this ${what[0]} publicly on the Ekisha Instagram now?`)) return;
-  lpBusy[id] = what[0] === 'reel' ? 'Posting the reel to Instagram… (1–3 min)' : 'Posting to Instagram…'; lpRender();
-  try { lpPut(await lpCall(`/items/${id}/ig-post`, {kind: what[0], number: +what[1], caption})); delete lpIgOpen[id]; } catch (e) { alert(e.message); }
+  const later = document.getElementById('lpIgWhen-' + id).value === 'later', tv = document.getElementById('lpIgTime-' + id).value;
+  const body = {kind: what[0], number: +what[1], caption};
+  if (later) {
+    if (!tv) { alert('Pick a date and time.'); return; }
+    body.scheduled_time = lpWithOffset(tv);
+    const t = new Date(tv).toLocaleString('en-IN', {weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'});
+    if (!confirm(`Schedule this ${what[0]} to post on the Ekisha Instagram on ${t}?`)) return;
+    lpBusy[id] = 'Scheduling…';
+  } else {
+    if (!confirm(`Post this ${what[0]} publicly on the Ekisha Instagram now?`)) return;
+    lpBusy[id] = what[0] === 'reel' ? 'Posting the reel to Instagram… (1–3 min)' : 'Posting to Instagram…';
+  }
+  lpRender();
+  try { lpPut(await lpCall(`/items/${id}/ig-post`, body)); delete lpIgOpen[id]; } catch (e) { alert(e.message); }
   delete lpBusy[id]; lpRender();
+}
+async function lpIgCancel(id, sid) {
+  if (!confirm('Cancel this scheduled post?')) return;
+  try { lpPut(await lpCall(`/items/${id}/ig-unschedule`, {sid})); } catch (e) { alert(e.message); }
+  lpRender();
 }
 async function lpIgAd(id, n) {
   if (!confirm('Create a PAUSED ad in Test – Loop that runs this Instagram post (its likes and comments show on the ad)?')) return;
