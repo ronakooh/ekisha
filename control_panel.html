@@ -407,6 +407,7 @@ body.rail-mode .header{background:#2b221b}
       <button class="lp-btn primary" id="lpBriefBtn" onclick="lpBriefs()">✨ Write briefs</button>
     </div>
     <div id="lpMsg" class="lp-msg"></div>
+    <div id="lpAuto" class="lp-hint" style="margin:2px 2px 6px"></div>
     <label class="lp-toggle"><input type="checkbox" id="lpShowDone" onchange="lpRender()"> Show past (moved, paused, rejected)</label>
   </div>
   <div id="lpList"></div>
@@ -519,6 +520,14 @@ async function lpLoad() {
   try { const j = await lpCall('/items'); lpItems = j.items || []; lpLoaded = true; lpRender(); }
   catch (e) { document.getElementById('lpList').innerHTML = `<div class="lp-empty">Could not load: ${lpEsc(e.message)}</div>`; return; }
   if (lpItems.some(i => i.ad)) lpLoadResults();
+  lpCall('/auto-status').then(a => {
+    const el = document.getElementById('lpAuto'); if (!el) return;
+    if (!a || !a.last_run) { el.textContent = '🤖 Automatic round: every other Monday morning (none yet).'; return; }
+    const last = new Date(a.last_run), next = new Date(last.getTime() + 14 * 864e5);
+    const f = d => d.toLocaleDateString('en-IN', {day: 'numeric', month: 'short'});
+    const r = a.last_report || {};
+    el.textContent = `🤖 Last automatic round ${f(last)}${r.made ? ` made ${r.made.length}` : ''}${r.whatsapp ? `, WhatsApp ${r.whatsapp === 'sent' ? 'sent' : r.whatsapp}` : ''}. Next around ${f(next)}.`;
+  }).catch(() => {});
 }
 let lpBench = null, lpAdsets = null, lpResErr = '';
 async function lpLoadResults() {
@@ -624,7 +633,7 @@ function lpCard(it) {
   const chip = {brief: 'Brief', review: 'To review', approved: 'In test', promoted: 'Moved to main', stopped: 'Paused', rejected: 'Rejected'}[it.status] || it.status;
   let h = `<div class="lp-card"><div class="lp-top"><a class="lp-prod" href="${lpEsc(p.url)}" target="_blank" rel="noopener">${lpEsc(p.title)} ↗</a>
     <span class="lp-chip ${lpEsc(it.status)}">${lpEsc(chip)}</span></div>
-    <div class="lp-angle">${lpEsc(b.angle)}</div>${(it.directions || []).length ? `<div class="lp-why">Direction: ${it.directions.map(lpEsc).join(' · ')}</div>` : ''}<div class="lp-why">Why: ${lpEsc(b.why)}</div><div class="lp-scene">Scene: ${lpEsc(b.scene)}</div>`;
+    <div class="lp-angle">${String(it.created_by || '').startsWith('auto') ? '🤖 ' : ''}${lpEsc(b.angle)}</div>${(it.directions || []).length ? `<div class="lp-why">Direction: ${it.directions.map(lpEsc).join(' · ')}</div>` : ''}<div class="lp-why">Why: ${lpEsc(b.why)}</div><div class="lp-scene">Scene: ${lpEsc(b.scene)}</div>`;
   if (v) {
     h += `<img class="lp-img${it.ad ? ' sm' : ''}" src="${lpEsc(v.url)}" alt="">`;
     h += `<div class="lp-vers">${vers.length > 1 ? vers.map(x => `<button class="${x.n === sel ? 'on' : ''}" onclick="lpSel['${it.id}']=${x.n};lpRender()">v${x.n}</button>`).join('') : ''}<a class="lp-dl" href="${lpEsc(v.download_url || v.url)}" download>⬇ Download v${v.n}</a></div>`;
