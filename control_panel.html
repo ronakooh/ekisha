@@ -407,7 +407,7 @@ body.rail-mode .header{background:#2b221b}
       <button class="lp-btn primary" id="lpBriefBtn" onclick="lpBriefs()">✨ Write briefs</button>
     </div>
     <div id="lpMsg" class="lp-msg"></div>
-    <label class="lp-toggle"><input type="checkbox" id="lpShowDone" onchange="lpRender()"> Show approved &amp; rejected</label>
+    <label class="lp-toggle"><input type="checkbox" id="lpShowDone" onchange="lpRender()"> Show past (moved, paused, rejected)</label>
   </div>
   <div id="lpList"></div>
 </div>
@@ -437,6 +437,7 @@ body.rail-mode .header{background:#2b221b}
 #loopTab .lp-angle{font-size:13px;font-weight:600;margin-top:4px}
 #loopTab .lp-why,#loopTab .lp-scene{font-size:12.5px;color:#555;margin-top:4px;line-height:1.45}
 #loopTab .lp-img{width:100%;border-radius:10px;margin-top:10px;background:#eee;aspect-ratio:4/5;object-fit:cover;display:block}
+#loopTab .lp-img.sm{width:120px}
 #loopTab .lp-vers{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
 #loopTab .lp-vers button{font:inherit;font-size:12px;border:1px solid var(--border);background:#fff;border-radius:7px;padding:3px 8px;cursor:pointer}
 #loopTab .lp-dl{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--pink);text-decoration:none;border:1px solid var(--border);border-radius:7px;padding:3px 9px;background:#fff}
@@ -462,6 +463,16 @@ body.rail-mode .header{background:#2b221b}
 #loopTab .lp-dir.on{border-color:var(--pink);background:#fdf3f6}
 #loopTab .lp-dir small{display:block;color:var(--muted);font-size:12px}
 #loopTab .lp-src{font-size:10.5px;border-radius:6px;padding:1px 6px;background:#f1ede8;color:#555;margin-left:4px;font-weight:500}
+#loopTab .lp-group{font-size:14px;font-weight:650;margin:14px 2px 8px;display:flex;align-items:center;justify-content:space-between}
+#loopTab .lp-mini{font:inherit;font-size:12px;border:1px solid var(--border);background:#fff;border-radius:7px;padding:3px 8px;cursor:pointer;font-weight:500}
+#loopTab .lp-res{margin-top:10px;border-radius:10px;padding:10px;background:#f6f4f0;font-size:12.5px}
+#loopTab .lp-res.winner{background:#e6f3ea}#loopTab .lp-res.kill{background:#f8e7e3}#loopTab .lp-res.keep{background:#fbf1d6}
+#loopTab .lp-res-top{display:flex;justify-content:space-between;gap:8px;font-size:13.5px}
+#loopTab .lp-res-top span{color:var(--muted);font-size:12px}
+#loopTab .lp-res-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0 6px;text-align:center}
+#loopTab .lp-res-grid div{background:#fff;border-radius:8px;padding:6px 2px;color:var(--muted);font-size:11px}
+#loopTab .lp-res-grid b{display:block;color:var(--text);font-size:14px}
+#loopTab .lp-res-why{color:#555;margin-top:3px}
 #loopTab .lp-busy{font-size:13px;color:var(--muted);margin-top:10px}
 #loopTab .lp-empty{text-align:center;color:var(--muted);padding:30px 10px;font-size:13px}
 </style>
@@ -506,7 +517,56 @@ function lpChosen() {
 async function lpLoad() {
   document.getElementById('lpList').innerHTML = '<div class="metrics-loading"><div class="metrics-spinner"></div>Loading…</div>';
   try { const j = await lpCall('/items'); lpItems = j.items || []; lpLoaded = true; lpRender(); }
-  catch (e) { document.getElementById('lpList').innerHTML = `<div class="lp-empty">Could not load: ${lpEsc(e.message)}</div>`; }
+  catch (e) { document.getElementById('lpList').innerHTML = `<div class="lp-empty">Could not load: ${lpEsc(e.message)}</div>`; return; }
+  if (lpItems.some(i => i.ad)) lpLoadResults();
+}
+let lpBench = null, lpAdsets = null, lpResErr = '';
+async function lpLoadResults() {
+  try {
+    const j = await lpCall('/results');
+    (j.items || []).forEach(lpPut);
+    lpBench = j; lpResErr = '';
+  } catch (e) { lpResErr = e.message; }
+  lpRender();
+}
+async function lpOpenPromote(id) {
+  const box = document.getElementById('lpPromo-' + id);
+  box.innerHTML = '<div class="lp-busy">Loading your ad sets…</div>';
+  try { if (!lpAdsets) lpAdsets = (await lpCall('/adsets')).adsets || []; }
+  catch (e) { box.innerHTML = `<div class="lp-msg err">${lpEsc(e.message)}</div>`; return; }
+  box.innerHTML = `<div class="lp-copy"><small>Copy this ad (same post, likes carry over) into:</small>
+    <select id="lpAs-${id}">${lpAdsets.map(a => `<option value="${lpEsc(a.id)}">${lpEsc(a.campaign || '')} › ${lpEsc(a.name)}</option>`).join('')}</select>
+    <label class="lp-toggle"><input type="checkbox" id="lpOn-${id}" checked> Turn it on right away</label>
+    <label class="lp-toggle"><input type="checkbox" id="lpPt-${id}x" checked> Pause it in the test ad set</label>
+    <button class="lp-btn ok" onclick="lpPromote('${id}')">🚀 Move it</button></div>`;
+}
+async function lpPromote(id) {
+  const sel = document.getElementById('lpAs-' + id);
+  const name = sel.options[sel.selectedIndex].text, on = document.getElementById('lpOn-' + id).checked;
+  if (!confirm(`Copy this ad into ${name}${on ? ' and turn it ON (it will start spending from that ad set\'s budget)' : ' (paused)'}?`)) return;
+  const body = {adset_id: sel.value, turn_on: on, pause_test: document.getElementById('lpPt-' + id + 'x').checked};
+  lpBusy[id] = 'Copying the ad…'; lpRender();
+  try { lpPut(await lpCall(`/items/${id}/promote`, body)); }
+  catch (e) { alert(e.message); }
+  delete lpBusy[id]; lpRender();
+}
+async function lpPause(id) {
+  if (!confirm('Pause this test ad?')) return;
+  lpBusy[id] = 'Pausing…'; lpRender();
+  try { lpPut(await lpCall(`/items/${id}/pause`, {})); } catch (e) { alert(e.message); }
+  delete lpBusy[id]; lpRender();
+}
+function lpResultBlock(it) {
+  const r = it.results;
+  if (!r) return `<div class="lp-why">${lpResErr ? 'Results could not load: ' + lpEsc(lpResErr) : 'Loading results…'}</div>`;
+  const vlab = {winner: '🏆 Winner', keep: '🤔 Keep testing', testing: '⏳ Too early', kill: '🛑 Stop it'}[r.verdict] || r.verdict;
+  const b = (lpBench || {}).benchmark || {};
+  const st = r.status === 'ACTIVE' ? 'Running' : (r.status || '').toLowerCase().replace(/_/g, ' ');
+  return `<div class="lp-res ${lpEsc(r.verdict)}"><div class="lp-res-top"><b>${vlab}</b><span>${lpEsc(st)} · day ${r.days || 0}</span></div>
+    <div class="lp-res-grid"><div><b>₹${(r.spend || 0).toLocaleString('en-IN')}</b>spent</div><div><b>${r.purchases || 0}</b>purchases</div>
+    <div><b>${r.roas == null ? '–' : r.roas + 'x'}</b>ROAS</div><div><b>${r.ctr || 0}%</b>CTR</div></div>
+    <div class="lp-res-why">${lpEsc(r.reason)}</div>
+    ${b.roas ? `<div class="lp-res-why">Coord-3 (your best ad): ${b.roas}x ROAS · ${b.ctr || '–'}% CTR</div>` : ''}</div>`;
 }
 function lpPut(item) { const i = lpItems.findIndex(x => x.id === item.id); if (i >= 0) lpItems[i] = item; else lpItems.unshift(item); }
 async function lpBriefs() {
@@ -561,12 +621,12 @@ function lpCard(it) {
   const vers = it.versions || [];
   const sel = lpSel[it.id] || vers.length;
   const v = vers.find(x => x.n === sel);
-  const chip = {brief: 'Brief', review: 'To review', approved: 'Paused ad created', rejected: 'Rejected'}[it.status] || it.status;
+  const chip = {brief: 'Brief', review: 'To review', approved: 'In test', promoted: 'Moved to main', stopped: 'Paused', rejected: 'Rejected'}[it.status] || it.status;
   let h = `<div class="lp-card"><div class="lp-top"><a class="lp-prod" href="${lpEsc(p.url)}" target="_blank" rel="noopener">${lpEsc(p.title)} ↗</a>
     <span class="lp-chip ${lpEsc(it.status)}">${lpEsc(chip)}</span></div>
     <div class="lp-angle">${lpEsc(b.angle)}</div>${(it.directions || []).length ? `<div class="lp-why">Direction: ${it.directions.map(lpEsc).join(' · ')}</div>` : ''}<div class="lp-why">Why: ${lpEsc(b.why)}</div><div class="lp-scene">Scene: ${lpEsc(b.scene)}</div>`;
   if (v) {
-    h += `<img class="lp-img" src="${lpEsc(v.url)}" alt="">`;
+    h += `<img class="lp-img${it.ad ? ' sm' : ''}" src="${lpEsc(v.url)}" alt="">`;
     h += `<div class="lp-vers">${vers.length > 1 ? vers.map(x => `<button class="${x.n === sel ? 'on' : ''}" onclick="lpSel['${it.id}']=${x.n};lpRender()">v${x.n}</button>`).join('') : ''}<a class="lp-dl" href="${lpEsc(v.download_url || v.url)}" download>⬇ Download v${v.n}</a></div>`;
     if (v.note) h += `<div class="lp-why">Fix asked: ${lpEsc(v.note)}</div>`;
     h += lpQc(v.qc);
@@ -581,9 +641,21 @@ function lpCard(it) {
       <small>Something wrong? Describe the fix, then tap Redo</small><textarea id="lpNote-${it.id}" placeholder="e.g. print is smaller on the real kurta; make her stand, not sit"></textarea></div>
       <div class="lp-actions"><button class="lp-btn ok" onclick="lpAct('${it.id}','approve')">✅ Approve v${sel} → paused ad</button>
       <button class="lp-btn" onclick="lpAct('${it.id}','redo')">↻ Redo</button><button class="lp-btn" onclick="lpAct('${it.id}','reject')">✕ Reject</button></div>`;
-  } else if (it.status === 'approved' && it.ad) {
+  } else if (it.ad) {
     const url = `https://adsmanager.facebook.com/adsmanager/manage/ads?act=345348172&selected_ad_ids=${encodeURIComponent(it.ad.ad_id)}`;
-    h += `<div class="lp-why">Ad ${lpEsc(it.ad.ad_id)} is in Test – Loop, <b>paused</b>. <a href="${url}" target="_blank" rel="noopener">Turn it on in Ads Manager ↗</a></div>`;
+    const r = it.results || {};
+    if (it.status === 'approved' && !r.spend && r.status !== 'ACTIVE')
+      h += `<div class="lp-why">Ad ${lpEsc(it.ad.ad_id)} is in Test – Loop, <b>paused</b>. <a href="${url}" target="_blank" rel="noopener">Turn it on in Ads Manager ↗</a></div>`;
+    h += lpResultBlock(it);
+    if (it.status === 'approved') {
+      h += `<div class="lp-actions">${r.verdict === 'winner' || r.verdict === 'keep' ? `<button class="lp-btn ok" onclick="lpOpenPromote('${it.id}')">🚀 Move to main campaign</button>` : ''}
+        ${r.status === 'ACTIVE' ? `<button class="lp-btn" onclick="lpPause('${it.id}')">⏸ Pause</button>` : ''}<a class="lp-btn" style="text-align:center;text-decoration:none;color:inherit" href="${url}" target="_blank" rel="noopener">Ads Manager ↗</a></div><div id="lpPromo-${it.id}"></div>`;
+    } else if (it.status === 'promoted') {
+      const pm = (it.promotions || []).slice(-1)[0] || {};
+      h += `<div class="lp-why">🚀 Copied to the main campaign as ad ${lpEsc(pm.ad_id)}${pm.turned_on ? ' (on)' : ' (paused)'}.</div>`;
+    } else if (it.status === 'stopped') {
+      h += `<div class="lp-why">⏸ Paused.</div>`;
+    }
   } else if (it.status === 'rejected') {
     h += `<div class="lp-why">Reason: ${lpEsc(it.reject_reason || '—')}</div>`;
   }
@@ -591,9 +663,15 @@ function lpCard(it) {
 }
 function lpRender() {
   const all = document.getElementById('lpShowDone').checked;
-  const list = lpItems.filter(i => all || i.status === 'brief' || i.status === 'review' || lpBusy[i.id]);
-  document.getElementById('lpList').innerHTML = list.length ? list.map(lpCard).join('')
-    : `<div class="lp-empty">${lpItems.length ? 'Nothing waiting. Tick “Show approved & rejected” to see past ones.' : 'No creatives yet. Tap “Write briefs” to start a round.'}</div>`;
+  const live = lpItems.filter(i => i.status === 'approved');
+  const todo = lpItems.filter(i => i.status === 'brief' || i.status === 'review' || (lpBusy[i.id] && i.status !== 'approved'));
+  const done = all ? lpItems.filter(i => ['promoted', 'stopped', 'rejected'].includes(i.status) && !lpBusy[i.id]) : [];
+  let h = '';
+  if (live.length) h += `<div class="lp-group">📈 Running tests <button class="lp-mini" onclick="lpLoadResults()">↻ Refresh results</button></div>${live.map(lpCard).join('')}`;
+  if (todo.length) h += `<div class="lp-group">🎨 To review</div>${todo.map(lpCard).join('')}`;
+  if (done.length) h += `<div class="lp-group">Past</div>${done.map(lpCard).join('')}`;
+  document.getElementById('lpList').innerHTML = h ||
+    `<div class="lp-empty">${lpItems.length ? 'Nothing waiting. Tick “Show past” to see older ones.' : 'No creatives yet. Tap “Write briefs” to start a round.'}</div>`;
 }
 </script>
 <div id="intelTab" style="display:none">
@@ -1561,6 +1639,11 @@ function ovAttention() {
   if (d.loop) {
     const wait = d.loop.filter(i => i.status === 'brief' || i.status === 'review').length;
     if (wait) out.push(['info', `${wait} loop creative${wait > 1 ? 's' : ''} waiting for you. <a href="#" onclick="showMainTab('loop');return false">Review ↗</a>`]);
+    d.loop.filter(i => i.status === 'approved' && i.results).forEach(i => {
+      const r = i.results, nm = ovEsc((i.product || {}).title || 'Loop ad');
+      if (r.verdict === 'winner') out.push(['good', `Loop test <b>${nm}</b> is a winner (${r.roas}x). <a href="#" onclick="showMainTab('loop');return false">Move it to main ↗</a>`]);
+      if (r.verdict === 'kill' && r.status === 'ACTIVE') out.push(['bad', `Loop test <b>${nm}</b>: ${ovEsc(r.reason)} <a href="#" onclick="showMainTab('loop');return false">Pause it ↗</a>`]);
+    });
   }
   if (d.studio) {
     const ready = d.studio.filter(i => i.status === 'ready').length;
