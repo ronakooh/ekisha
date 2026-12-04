@@ -452,6 +452,8 @@ body.rail-mode .header{background:#2b221b}
 #loopTab .lp-form .lp-face img{width:96px;height:96px}
 #loopTab .lp-face span{width:62px;height:62px;border-radius:50%;background:#f1ede8;display:flex;align-items:center;justify-content:center;font-size:22px}
 #loopTab .lp-form .lp-face .lp-mini{font-size:11px;padding:2px 6px;width:100%}
+#loopTab .lp-warn{color:var(--red)!important}
+#loopTab .lp-okc{color:var(--green)!important}
 #loopTab .lp-face small{font-size:11px;text-align:center;line-height:1.25}
 #loopTab .lp-igpost{background:#f6f4f0;border-radius:10px;padding:9px 10px;margin-top:8px;font-size:12.5px}
 #loopTab .lp-igstats{font-size:13.5px;margin:4px 0}
@@ -831,12 +833,14 @@ function lpModelsRender() {
   const el = document.getElementById('lpModels'); if (!el) return;
   el.innerHTML = `<div class="lp-form"><div class="lp-group" style="margin:0">👩 Model faces</div>
     <div class="lp-hint">“Auto” rotates through these so the same face isn't repeated. These are fictional AI faces unless you upload your own.</div>
-    <div class="lp-facerow">${lpModels.map(m => `<div class="lp-face"><img src="${lpEsc(m.url)}" alt=""><small>${lpEsc(m.name)} · used ${m.used || 0}</small><small style="color:var(--muted)">${lpEsc(m.description)}${m.build ? ' · ' + lpEsc(m.build) : ''}</small><button class="lp-mini" onclick="lpDerive('${m.id}','restyle')">✨ New look</button><button class="lp-mini" onclick="lpDerive('${m.id}','inspired')">👯 Similar new face</button><button class="lp-mini" onclick="lpRetireModel('${m.id}','${lpEsc(m.name)}')">Remove</button></div>`).join('') || '<div class="lp-hint">No faces yet.</div>'}</div>
+    <div class="lp-facerow">${lpModels.map(m => `<div class="lp-face"><img src="${lpEsc(m.url)}" alt=""><small>${lpEsc(m.name)} · used ${m.used || 0}</small><small style="color:var(--muted)">${lpEsc(m.description)}${m.build ? ' · ' + lpEsc(m.build) : ''}</small>${m.check && m.check.similar != null ? `<small class="${m.check.similar > 4 ? 'lp-warn' : 'lp-okc'}">${m.check.similar > 4 ? '⚠️ looks like ' + lpEsc(m.check.closest || 'another face') : '✓ distinct'} · matches brief ${m.check.follows}/10</small>` : ''}<button class="lp-mini" onclick="lpDerive('${m.id}','restyle')">✨ New look</button><button class="lp-mini" onclick="lpDerive('${m.id}','inspired')">👯 Similar new face</button><button class="lp-mini" onclick="lpRetireModel('${m.id}','${lpEsc(m.name)}')">Remove</button></div>`).join('') || '<div class="lp-hint">No faces yet.</div>'}</div>
+    <div class="lp-actions" style="margin-top:4px"><button class="lp-btn primary" onclick="lpMakeVaried(4)">🎲 Make 4 different faces</button><button class="lp-btn" onclick="lpAudit()">🔍 Find lookalikes</button></div>
+    <div class="lp-hint">Each new face gets a different age, skin tone, face shape, hairstyle and one distinctive detail, and avoids looking like the faces you already have.</div>
     ${lpModelBusy ? `<div class="lp-busy"><span class="metrics-spinner" style="display:inline-block;vertical-align:middle;margin-right:6px"></span>${lpEsc(lpModelBusy)}</div>` : ''}
     ${lpStarters.length ? `<small>Starter faces (tap to create, ~20s each)</small><div class="lp-reelopts" style="margin-top:0">${lpStarters.map((st, i) => `<button class="lp-btn" onclick="lpMakeStarter(${i})">+ ${lpEsc(st.name)}</button>`).join('')}</div>` : ''}
     <small>New face</small><input id="lpMName" placeholder="Name, e.g. Isha"><input id="lpMDesc" placeholder="Age, skin tone, hair, face — e.g. early 30s, dusky skin, short curly hair, dimples"><input id="lpMBuild" placeholder="Build (optional), e.g. petite / average / curvy, plus-size">
     <div class="lp-reelopts" style="margin-top:0"><button class="lp-btn" onclick="lpMakeModel()">✨ Create AI face</button></div>
-    <small>Create new faces from a reference photo (any face you like — you get new, fictional women with a similar vibe; the photo itself isn't kept)</small>
+    <small>Create new faces from a reference photo — you get new, fictional women with her age range, skin tone and styling, but different faces and hair (the photo itself isn't kept)</small>
     <input type="file" id="lpRFile" accept="image/*"><input id="lpRNote" placeholder="Optional: what to change, e.g. a little older, curly hair">
     <div class="lp-reelopts" style="margin-top:0"><select id="lpRCount"><option value="1">1 face</option><option value="2" selected>2 faces</option><option value="3">3 faces</option></select><button class="lp-btn" onclick="lpFromRef()">✨ Create from reference</button></div>
     <small>Or upload a real model's face (only with her permission)</small><input type="file" id="lpMFile" accept="image/*">
@@ -874,12 +878,34 @@ function lpDerive(id, mode) {
   }
   lpModelCall(`/models/${id}/derive`, {mode, change}, mode === 'restyle' ? `Making a new look for ${m.name}…` : `Creating a new face like ${m.name}…`);
 }
+async function lpAudit() {
+  lpModelBusy = 'Comparing all your faces…'; lpModelsRender();
+  try {
+    const j = await lpCall('/models/audit', {});
+    alert(j.pairs.length ? 'These look alike — consider removing one of each:\n\n' + j.pairs.map(p => `• ${p.a} & ${p.b} (${p.similarity}/10): ${p.why}`).join('\n') : `All ${j.checked || ''} faces look clearly different.`);
+  } catch (e) { alert(e.message); }
+  lpModelBusy = ''; lpModelsRender();
+}
+async function lpMakeVaried(n) {
+  for (let i = 0; i < n; i++) {
+    lpModelBusy = `Creating face ${i + 1} of ${n} — each one is checked against your other faces and redone if it looks alike (up to ~1 min each)…`; lpModelsRender();
+    try { await lpCall('/models/varied', {count: 1}); await lpLoadModels(); } catch (e) { alert(e.message); break; }
+  }
+  lpModelBusy = ''; lpModelsRender();
+}
 function lpFromRef() {
   const f = document.getElementById('lpRFile').files[0];
   if (!f) { alert('Choose a reference photo first.'); return; }
-  const name = document.getElementById('lpMName').value.trim() || 'New face', count = +document.getElementById('lpRCount').value;
+  const name = document.getElementById('lpMName').value.trim(), count = +document.getElementById('lpRCount').value;
   const rd = new FileReader();
-  rd.onload = () => lpModelCall('/models/from-reference', {image_base64: rd.result, name, change: document.getElementById('lpRNote').value.trim(), count}, `Creating ${count} new face${count > 1 ? 's' : ''} from your reference… (~20s each)`);
+  rd.onload = async () => {
+    for (let i = 0; i < count; i++) {
+      lpModelBusy = `Creating face ${i + 1} of ${count} from your reference (checked so it doesn't look like your other faces)…`; lpModelsRender();
+      try { await lpCall('/models/from-reference', {image_base64: rd.result, name: name ? (count > 1 ? `${name} ${i + 1}` : name) : '', change: document.getElementById('lpRNote').value.trim(), count: 1}); await lpLoadModels(); }
+      catch (e) { alert(e.message); break; }
+    }
+    lpModelBusy = ''; lpModelsRender();
+  };
   rd.readAsDataURL(f);
 }
 function lpRetireModel(id, name) { if (confirm(`Remove ${name} from the faces? Past images keep her.`)) lpModelCall(`/models/${id}/retire`, {}, 'Removing…'); }
