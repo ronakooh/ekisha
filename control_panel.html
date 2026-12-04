@@ -641,26 +641,69 @@ async function lpAct(id, kind) {
 function lpReelBlock(it) {
   const reels = it.reels || [], r = reels[reels.length - 1];
   let h = `<div class="lp-reel"><div class="lp-step" style="font-size:13px">🎬 Reel</div>`;
+  const mo = it.motion;
+  if (mo && !['done', 'failed'].includes(mo.stage) && !lpMotionRunning[it.id])
+    h += `<div class="lp-qc check">A motion reel was being made. <button class="lp-mini" onclick="lpMotionLoop('${it.id}')">▶ Continue</button></div>`;
+  if (mo && mo.stage === 'failed') h += `<div class="lp-qc fail">Motion reel failed: ${lpEsc(mo.error || '')}</div>`;
   if (r) {
+    const sq = (r.shots_qc || []).map(x => `${x.shot}: ${(x.qc || {}).verdict || '?'}`).join(' · ');
     h += `<video class="lp-video" src="${lpEsc(r.url)}" controls playsinline preload="metadata"></video>
-      <div class="lp-hint">Reel ${r.n} · ${lpEsc(r.seconds)}s · from image v${lpEsc(r.from_version)}${r.voiceover ? ' · voice: ' + lpEsc(r.voice) : ' · no voice'}</div>
+      <div class="lp-hint">Reel ${r.n} · ${r.type === 'motion' ? '🎥 motion' : 'slideshow'} · ${lpEsc(r.seconds)}s · from image v${lpEsc(r.from_version)}${r.voiceover ? ' · voice: ' + lpEsc(r.voice) : ''}${r.music ? ' · music' : ''}${r.overlay === false ? ' · no text' : ''}</div>
+      ${sq ? `<div class="lp-hint">Garment check per shot — ${lpEsc(sq)}</div>` : ''}${(r.notes || []).length ? `<div class="lp-hint">⚠️ ${lpEsc(r.notes.join('; '))}</div>` : ''}
       <div class="lp-vers"><a class="lp-dl" style="margin-left:0" href="${lpEsc(r.download_url || r.url)}" download>⬇ Download reel</a></div>`;
     h += r.child ? `<div class="lp-why">✅ Made into a paused ad — see Running tests.</div>`
       : `<div class="lp-actions"><button class="lp-btn ok" onclick="lpReelAd('${it.id}',${r.n})">Make reel ${r.n} a paused ad</button></div>`;
   } else {
     h += `<div class="lp-hint">A 9–12s vertical video: this image, then two real product photos, with captions and an optional voiceover of the ad text.</div>`;
   }
-  h += `<div class="lp-reelopts"><label class="lp-toggle"><input type="checkbox" id="lpVo-${it.id}" checked> Voiceover</label>
-    <select id="lpVoice-${it.id}"><option value="anika">Anika</option><option value="sonal">Sonal</option><option value="vanishree">Vanishree</option><option value="monika">Monika</option></select>
-    <button class="lp-btn" onclick="lpReel('${it.id}')">${r ? '↻ New reel' : '🎬 Make reel'}</button></div></div>`;
+  h += `<div class="lp-copy"><small>Type</small><select id="lpRType-${it.id}" onchange="lpRTypeChange('${it.id}')"><option value="motion">🎥 Motion — Google Veo, model moves (~₹250, 3–6 min)</option><option value="slideshow">Quick slideshow — photos only (free, 1 min)</option></select></div>
+    <div class="lp-reelopts"><label class="lp-toggle"><input type="checkbox" id="lpMus-${it.id}" checked> Music</label>
+    <label class="lp-toggle"><input type="checkbox" id="lpTxt-${it.id}" checked> Text overlay</label>
+    <label class="lp-toggle"><input type="checkbox" id="lpVo-${it.id}" onchange="document.getElementById('lpVoice-${it.id}').style.display=this.checked?'':'none'"> Voiceover</label>
+    <select id="lpVoice-${it.id}" style="display:none"><option value="anika">Anika</option><option value="sonal">Sonal</option><option value="vanishree">Vanishree</option><option value="monika">Monika</option></select></div>
+    <div class="lp-actions"><button class="lp-btn primary" onclick="lpReel('${it.id}')">${r ? '↻ Make another reel' : '🎬 Make reel'}</button></div></div>`;
   return h;
 }
+let lpMotionRunning = {};
+function lpRTypeChange(id) {
+  const motion = document.getElementById('lpRType-' + id).value === 'motion';
+  document.getElementById('lpMus-' + id).parentElement.style.display = motion ? '' : 'none';
+}
 async function lpReel(id) {
-  const vo = document.getElementById('lpVo-' + id).checked, voice = document.getElementById('lpVoice-' + id).value;
+  const g = k => document.getElementById(k + id);
+  const vo = g('lpVo-').checked, voice = g('lpVoice-').value, overlay = g('lpTxt-').checked, music = g('lpMus-').checked;
   const it = lpItems.find(x => x.id === id); const version = lpSel[id] || (it.ad && it.ad.version) || (it.versions || []).length;
+  if (g('lpRType-').value === 'motion') {
+    if (!confirm('Make a motion reel with Google Veo? It costs roughly ₹250 and takes 3–6 minutes. Keep this page open while it runs.')) return;
+    lpBusy[id] = 'Starting…'; lpRender();
+    try { lpPut(await lpCall(`/items/${id}/motion-reel`, {version, voiceover: vo, voice, music, overlay})); }
+    catch (e) { alert(e.message); delete lpBusy[id]; lpRender(); return; }
+    return lpMotionLoop(id);
+  }
   lpBusy[id] = 'Making the reel… (about a minute)'; lpRender();
-  try { lpPut(await lpCall(`/items/${id}/reel`, {voiceover: vo, voice, version})); } catch (e) { alert(e.message); }
+  try { lpPut(await lpCall(`/items/${id}/reel`, {voiceover: vo, voice, version, overlay})); } catch (e) { alert(e.message); }
   delete lpBusy[id]; lpRender();
+}
+function lpMotionLabel(m) {
+  const sh = m.shots || [], stills = sh.filter(x => x.still_gcs).length, vids = sh.filter(x => x.video_gcs).length;
+  if (m.stage === 'stills') return `Making shot ${Math.min(stills + 1, sh.length)} of ${sh.length} (same face and outfit, vertical)…`;
+  if (m.stage === 'videos') return `Google Veo is animating the shots — ${vids} of ${sh.length} done (2–4 min)…`;
+  if (m.stage === 'assemble') return 'Adding music / voice and cutting the reel…';
+  return 'Working…';
+}
+async function lpMotionLoop(id) {
+  lpMotionRunning[id] = true;
+  for (let i = 0; i < 120; i++) {
+    let it;
+    try { it = await lpCall(`/items/${id}/motion-step`, {}); }
+    catch (e) { lpBusy[id] = 'Connection hiccup, retrying…'; lpRender(); await new Promise(r => setTimeout(r, 8000)); continue; }
+    lpPut(it);
+    const m = it.motion || {};
+    if (m.stage === 'done' || m.stage === 'failed') { if (m.stage === 'failed') alert('Motion reel failed: ' + (m.error || '')); break; }
+    lpBusy[id] = '🎥 ' + lpMotionLabel(m); lpRender();
+    await new Promise(r => setTimeout(r, m.stage === 'videos' ? (window.__fast ? 50 : 12000) : (window.__fast ? 50 : 1500)));
+  }
+  delete lpMotionRunning[id]; delete lpBusy[id]; lpRender();
 }
 async function lpReelAd(id, n) {
   if (!confirm(`Upload reel ${n} to Meta and create a PAUSED ad in Test – Loop? It becomes its own test card.`)) return;
