@@ -408,6 +408,7 @@ body.rail-mode .header{background:#2b221b}
     </div>
     <div id="lpMsg" class="lp-msg"></div>
     <div id="lpAuto" class="lp-hint" style="margin:2px 2px 6px"></div>
+    <div id="lpModels" style="margin:4px 2px 8px"></div>
     <label class="lp-toggle"><input type="checkbox" id="lpShowDone" onchange="lpRender()"> Show past (moved, paused, rejected)</label>
   </div>
   <div id="lpList"></div>
@@ -442,6 +443,16 @@ body.rail-mode .header{background:#2b221b}
 #loopTab .lp-reel{margin-top:12px;border-top:1px dashed var(--border);padding-top:10px}
 #loopTab .lp-video{width:100%;max-width:260px;aspect-ratio:9/16;border-radius:10px;background:#000;display:block;margin:6px 0}
 #loopTab .lp-video.sm{max-width:160px}
+#loopTab .lp-faces{margin-top:10px}
+#loopTab .lp-faces>small{font-size:11.5px;color:var(--muted)}
+#loopTab .lp-facerow{display:flex;gap:8px;overflow-x:auto;padding:4px 0 6px}
+#loopTab .lp-face{flex:0 0 76px;display:flex;flex-direction:column;align-items:center;gap:3px;background:#fff;border:2px solid var(--border);border-radius:10px;padding:5px;cursor:pointer;font:inherit}
+#loopTab .lp-form .lp-face{flex:0 0 120px;cursor:default}
+#loopTab .lp-face.on{border-color:var(--pink);background:#fdf3f6}
+#loopTab .lp-face img{width:62px;height:62px;border-radius:50%;object-fit:cover;display:block}
+#loopTab .lp-form .lp-face img{width:96px;height:96px}
+#loopTab .lp-face span{width:62px;height:62px;border-radius:50%;background:#f1ede8;display:flex;align-items:center;justify-content:center;font-size:22px}
+#loopTab .lp-face small{font-size:11px;text-align:center;line-height:1.25}
 #loopTab .lp-igpost{background:#f6f4f0;border-radius:10px;padding:9px 10px;margin-top:8px;font-size:12.5px}
 #loopTab .lp-igstats{font-size:13.5px;margin:4px 0}
 #loopTab .lp-reelopts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
@@ -528,6 +539,7 @@ async function lpLoad() {
   catch (e) { document.getElementById('lpList').innerHTML = `<div class="lp-empty">Could not load: ${lpEsc(e.message)}</div>`; return; }
   if (lpItems.some(i => i.ad)) lpLoadResults();
   if (lpItems.some(i => (i.ig_posts || []).length)) lpLoadIgStats();
+  lpLoadModels();
   lpCall('/auto-status').then(a => {
     const el = document.getElementById('lpAuto'); if (!el) return;
     if (!a || !a.last_run) { el.textContent = '🤖 Automatic round: every other Monday morning (none yet).'; return; }
@@ -601,11 +613,13 @@ async function lpBriefs() {
 async function lpAct(id, kind) {
   const it = lpItems.find(x => x.id === id); if (!it) return;
   let path, body, label;
-  if (kind === 'make') { path = `/items/${id}/generate`; body = {}; label = 'Making the image and checking it against the product photos… (1–2 min)'; }
+  const model_id = lpModelSel[id] || 'auto';
+  if (kind === 'make') { path = `/items/${id}/generate`; body = {model_id}; label = 'Making the image and checking it against the product photos… (1–2 min)'; }
   if (kind === 'redo') {
     const note = (document.getElementById('lpNote-' + id) || {}).value || '';
-    if (!note.trim()) { alert('Write what to fix first (e.g. “sleeves are 3/4, not full”).'); return; }
-    path = `/items/${id}/generate`; body = {note}; label = 'Making a new version with your fix… (1–2 min)';
+    const lastFace = ((it.versions || []).slice(-1)[0] || {}).model_id || 'none';
+    if (!note.trim() && (!lpModelSel[id] || lpModelSel[id] === lastFace)) { alert('Write what to fix, or pick a different face above.'); return; }
+    path = `/items/${id}/generate`; body = {note, model_id}; label = 'Making a new version… (1–2 min)';
   }
   if (kind === 'approve') {
     const v = lpSel[id] || it.versions.length;
@@ -737,6 +751,50 @@ async function lpIgAd(id, n) {
   try { const j = await lpCall(`/items/${id}/ig-ad`, {post: n}); lpPut(j.parent); lpPut(j.child); } catch (e) { alert(e.message); }
   delete lpBusy[id]; lpRender();
 }
+let lpModels = [], lpStarters = [], lpModelSel = {}, lpModelsOpen = false, lpModelBusy = '';
+async function lpLoadModels() {
+  try { const j = await lpCall('/models'); lpModels = j.models || []; lpStarters = j.starters || []; } catch (e) {}
+  lpModelsRender(); lpRender();
+}
+function lpFacePicker(it) {
+  const sel = lpModelSel[it.id] || 'auto';
+  const chip = (id, label, url) => `<button class="lp-face${sel === id ? ' on' : ''}" onclick="lpModelSel['${it.id}']='${id}';lpRender()">${url ? `<img src="${lpEsc(url)}" alt="">` : `<span>${label === 'Auto' ? '🔄' : '∅'}</span>`}<small>${lpEsc(label)}</small></button>`;
+  return `<div class="lp-faces"><small>Face</small><div class="lp-facerow">${chip('auto', 'Auto', '')}${lpModels.map(m => chip(m.id, m.name, m.url)).join('')}${chip('none', 'Any', '')}</div></div>`;
+}
+function lpModelsRender() {
+  const el = document.getElementById('lpModels'); if (!el) return;
+  if (!lpModelsOpen) { el.innerHTML = `<button class="lp-mini" onclick="lpModelsOpen=true;lpModelsRender()">👩 Model faces (${lpModels.length}) ▾</button>`; return; }
+  el.innerHTML = `<div class="lp-form"><div class="lp-group" style="margin:0">👩 Model faces <button class="lp-mini" onclick="lpModelsOpen=false;lpModelsRender()">Close ▴</button></div>
+    <div class="lp-hint">“Auto” rotates through these so the same face isn't repeated. These are fictional AI faces unless you upload your own.</div>
+    <div class="lp-facerow">${lpModels.map(m => `<div class="lp-face"><img src="${lpEsc(m.url)}" alt=""><small>${lpEsc(m.name)} · used ${m.used || 0}</small><small style="color:var(--muted)">${lpEsc(m.description)}${m.build ? ' · ' + lpEsc(m.build) : ''}</small><button class="lp-mini" onclick="lpRetireModel('${m.id}','${lpEsc(m.name)}')">Remove</button></div>`).join('') || '<div class="lp-hint">No faces yet.</div>'}</div>
+    ${lpModelBusy ? `<div class="lp-busy"><span class="metrics-spinner" style="display:inline-block;vertical-align:middle;margin-right:6px"></span>${lpEsc(lpModelBusy)}</div>` : ''}
+    ${lpStarters.length ? `<small>Starter faces (tap to create, ~20s each)</small><div class="lp-reelopts" style="margin-top:0">${lpStarters.map((st, i) => `<button class="lp-btn" onclick="lpMakeStarter(${i})">+ ${lpEsc(st.name)}</button>`).join('')}</div>` : ''}
+    <small>New face</small><input id="lpMName" placeholder="Name, e.g. Isha"><input id="lpMDesc" placeholder="Age, skin tone, hair, face — e.g. early 30s, dusky skin, short curly hair, dimples"><input id="lpMBuild" placeholder="Build (optional), e.g. petite / average / curvy, plus-size">
+    <div class="lp-reelopts" style="margin-top:0"><button class="lp-btn" onclick="lpMakeModel()">✨ Create AI face</button></div>
+    <small>Or upload a real model's face (only with her permission)</small><input type="file" id="lpMFile" accept="image/*">
+    <label class="lp-toggle"><input type="checkbox" id="lpMConsent"> She has agreed to her face being used in Ekisha ads</label>
+    <div class="lp-reelopts" style="margin-top:0"><button class="lp-btn" onclick="lpUploadModel()">⬆ Upload face</button></div></div>`;
+}
+async function lpModelCall(path, body, label) {
+  lpModelBusy = label; lpModelsRender();
+  try { await lpCall(path, body); await lpLoadModels(); } catch (e) { alert(e.message); }
+  lpModelBusy = ''; lpModelsRender();
+}
+function lpMakeStarter(i) { const st = lpStarters[i]; lpModelCall('/models', st, `Creating ${st.name}…`); }
+function lpMakeModel() {
+  const name = document.getElementById('lpMName').value.trim(), description = document.getElementById('lpMDesc').value.trim(), build = document.getElementById('lpMBuild').value.trim();
+  if (!name || description.length < 10) { alert('Give a name and a short description.'); return; }
+  lpModelCall('/models', {name, description, build}, `Creating ${name}…`);
+}
+function lpUploadModel() {
+  const f = document.getElementById('lpMFile').files[0], name = document.getElementById('lpMName').value.trim() || 'Model';
+  if (!f) { alert('Choose a photo first.'); return; }
+  if (!document.getElementById('lpMConsent').checked) { alert('Tick that she has agreed.'); return; }
+  const rd = new FileReader();
+  rd.onload = () => lpModelCall('/models/upload', {name, description: document.getElementById('lpMDesc').value.trim(), build: document.getElementById('lpMBuild').value.trim(), image_base64: rd.result, consent: true}, `Uploading ${name}…`);
+  rd.readAsDataURL(f);
+}
+function lpRetireModel(id, name) { if (confirm(`Remove ${name} from the faces? Past images keep her.`)) lpModelCall(`/models/${id}/retire`, {}, 'Removing…'); }
 function lpQc(q) {
   if (!q) return '';
   if (q.error) return `<div class="lp-qc check">QC: ${lpEsc(q.error)}</div>`;
@@ -764,6 +822,7 @@ function lpCard(it) {
   } else if (v) {
     h += `<img class="lp-img${it.ad ? ' sm' : ''}" src="${lpEsc(v.url)}" alt="">`;
     h += `<div class="lp-vers">${vers.length > 1 ? vers.map(x => `<button class="${x.n === sel ? 'on' : ''}" onclick="lpSel['${it.id}']=${x.n};lpRender()">v${x.n}</button>`).join('') : ''}<a class="lp-dl" href="${lpEsc(v.download_url || v.url)}" download>⬇ Download v${v.n}</a></div>`;
+    if (v.model_name) h += `<div class="lp-why">Face: ${lpEsc(v.model_name)}</div>`;
     if (v.note) h += `<div class="lp-why">Fix asked: ${lpEsc(v.note)}</div>`;
     h += lpQc(v.qc);
   }
@@ -771,11 +830,12 @@ function lpCard(it) {
   if (!it.kind && v && it.status !== 'brief' && it.status !== 'rejected' && !busy) h += lpReelBlock(it) + lpIgBlock(it);
   if (busy) return h + `<div class="lp-busy"><span class="metrics-spinner" style="display:inline-block;vertical-align:middle;margin-right:6px"></span>${lpEsc(busy)}</div></div>`;
   if (it.status === 'brief') {
+    h += lpFacePicker(it);
     h += `<div class="lp-actions"><button class="lp-btn primary" onclick="lpAct('${it.id}','make')">🎨 Make image</button><button class="lp-btn" onclick="lpAct('${it.id}','reject')">✕ Drop</button></div>`;
   } else if (it.status === 'review') {
     h += `<div class="lp-copy"><small>Headline (max 40)</small><input id="lpHl-${it.id}" maxlength="40" value="${lpEsc(b.headline)}">
       <small>Ad text</small><textarea id="lpPt-${it.id}">${lpEsc(b.primary_text)}</textarea>
-      <small>Something wrong? Describe the fix, then tap Redo</small><textarea id="lpNote-${it.id}" placeholder="e.g. print is smaller on the real kurta; make her stand, not sit"></textarea></div>
+      <small>Something wrong? Describe the fix and/or pick another face, then tap Redo</small><textarea id="lpNote-${it.id}" placeholder="e.g. print is smaller on the real kurta; make her stand, not sit"></textarea></div>${lpFacePicker(it)}
       <div class="lp-actions"><button class="lp-btn ok" onclick="lpAct('${it.id}','approve')">✅ Approve v${sel} → paused ad</button>
       <button class="lp-btn" onclick="lpAct('${it.id}','redo')">↻ Redo</button><button class="lp-btn" onclick="lpAct('${it.id}','reject')">✕ Reject</button></div>`;
   } else if (it.ad) {
