@@ -823,7 +823,8 @@ async function lpLoadModels() {
 function lpFacePicker(it) {
   const sel = lpModelSel[it.id] || 'auto';
   const chip = (id, label, url) => `<button class="lp-face${sel === id ? ' on' : ''}" onclick="lpModelSel['${it.id}']='${id}';lpRender()">${url ? `<img src="${lpEsc(url)}" alt="">` : `<span>${label === 'Auto' ? '🔄' : '∅'}</span>`}<small>${lpEsc(label)}</small></button>`;
-  return `<div class="lp-faces"><small>Face</small><div class="lp-facerow">${chip('auto', 'Auto', '')}${lpModels.map(m => chip(m.id, m.name, m.url)).join('')}${chip('none', 'Any', '')}</div></div>`;
+  const add = `<button class="lp-face" onclick="lpGo('faces')"><span>＋</span><small>Add / upload</small></button>`;
+  return `<div class="lp-faces"><small>Face${lpModels.length ? '' : ' — no saved faces yet, so each image gets a new random face'}</small><div class="lp-facerow">${chip('auto', 'Auto', '')}${lpModels.map(m => chip(m.id, m.name, m.url)).join('')}${chip('none', 'Any', '')}${add}</div></div>`;
 }
 function lpModelsRender() {
   const el = document.getElementById('lpModels'); if (!el) return;
