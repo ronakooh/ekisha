@@ -439,6 +439,13 @@ body.rail-mode .header{background:#2b221b}
 #loopTab .lp-why,#loopTab .lp-scene{font-size:12.5px;color:#555;margin-top:4px;line-height:1.45}
 #loopTab .lp-img{width:100%;border-radius:10px;margin-top:10px;background:#eee;aspect-ratio:4/5;object-fit:cover;display:block}
 #loopTab .lp-img.sm{width:120px}
+#loopTab .lp-reel{margin-top:12px;border-top:1px dashed var(--border);padding-top:10px}
+#loopTab .lp-video{width:100%;max-width:260px;aspect-ratio:9/16;border-radius:10px;background:#000;display:block;margin:6px 0}
+#loopTab .lp-video.sm{max-width:160px}
+#loopTab .lp-igpost{background:#f6f4f0;border-radius:10px;padding:9px 10px;margin-top:8px;font-size:12.5px}
+#loopTab .lp-igstats{font-size:13.5px;margin:4px 0}
+#loopTab .lp-reelopts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+#loopTab .lp-reelopts .lp-toggle{margin:0}
 #loopTab .lp-vers{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
 #loopTab .lp-vers button{font:inherit;font-size:12px;border:1px solid var(--border);background:#fff;border-radius:7px;padding:3px 8px;cursor:pointer}
 #loopTab .lp-dl{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--pink);text-decoration:none;border:1px solid var(--border);border-radius:7px;padding:3px 9px;background:#fff}
@@ -520,13 +527,14 @@ async function lpLoad() {
   try { const j = await lpCall('/items'); lpItems = j.items || []; lpLoaded = true; lpRender(); }
   catch (e) { document.getElementById('lpList').innerHTML = `<div class="lp-empty">Could not load: ${lpEsc(e.message)}</div>`; return; }
   if (lpItems.some(i => i.ad)) lpLoadResults();
+  if (lpItems.some(i => (i.ig_posts || []).length)) lpLoadIgStats();
   lpCall('/auto-status').then(a => {
     const el = document.getElementById('lpAuto'); if (!el) return;
     if (!a || !a.last_run) { el.textContent = '🤖 Automatic round: every other Monday morning (none yet).'; return; }
     const last = new Date(a.last_run), next = new Date(last.getTime() + 14 * 864e5);
     const f = d => d.toLocaleDateString('en-IN', {day: 'numeric', month: 'short'});
     const r = a.last_report || {};
-    el.textContent = `🤖 Last automatic round ${f(last)}${r.made ? ` made ${r.made.length}` : ''}${r.whatsapp ? `, WhatsApp ${r.whatsapp === 'sent' ? 'sent' : r.whatsapp}` : ''}. Next around ${f(next)}.`;
+    el.textContent = `🤖 Last automatic round ${f(last)}${r.made ? ` made ${r.made.length}` : ''}${r.whatsapp ? `, WhatsApp: ${String(r.whatsapp).startsWith('sent') ? 'sent' : String(r.whatsapp).startsWith('accepted') ? 'sent, but only arrives if you messaged the Alerts number in the last 24h' : r.whatsapp}` : ''}. Next around ${f(next)}.`;
   }).catch(() => {});
 }
 let lpBench = null, lpAdsets = null, lpResErr = '';
@@ -616,6 +624,81 @@ async function lpAct(id, kind) {
   catch (e) { alert(e.message); }
   delete lpBusy[id]; lpRender();
 }
+function lpReelBlock(it) {
+  const reels = it.reels || [], r = reels[reels.length - 1];
+  let h = `<div class="lp-reel"><div class="lp-step" style="font-size:13px">🎬 Reel</div>`;
+  if (r) {
+    h += `<video class="lp-video" src="${lpEsc(r.url)}" controls playsinline preload="metadata"></video>
+      <div class="lp-hint">Reel ${r.n} · ${lpEsc(r.seconds)}s · from image v${lpEsc(r.from_version)}${r.voiceover ? ' · voice: ' + lpEsc(r.voice) : ' · no voice'}</div>
+      <div class="lp-vers"><a class="lp-dl" style="margin-left:0" href="${lpEsc(r.download_url || r.url)}" download>⬇ Download reel</a></div>`;
+    h += r.child ? `<div class="lp-why">✅ Made into a paused ad — see Running tests.</div>`
+      : `<div class="lp-actions"><button class="lp-btn ok" onclick="lpReelAd('${it.id}',${r.n})">Make reel ${r.n} a paused ad</button></div>`;
+  } else {
+    h += `<div class="lp-hint">A 9–12s vertical video: this image, then two real product photos, with captions and an optional voiceover of the ad text.</div>`;
+  }
+  h += `<div class="lp-reelopts"><label class="lp-toggle"><input type="checkbox" id="lpVo-${it.id}" checked> Voiceover</label>
+    <select id="lpVoice-${it.id}"><option value="anika">Anika</option><option value="sonal">Sonal</option><option value="vanishree">Vanishree</option><option value="monika">Monika</option></select>
+    <button class="lp-btn" onclick="lpReel('${it.id}')">${r ? '↻ New reel' : '🎬 Make reel'}</button></div></div>`;
+  return h;
+}
+async function lpReel(id) {
+  const vo = document.getElementById('lpVo-' + id).checked, voice = document.getElementById('lpVoice-' + id).value;
+  const it = lpItems.find(x => x.id === id); const version = lpSel[id] || (it.ad && it.ad.version) || (it.versions || []).length;
+  lpBusy[id] = 'Making the reel… (about a minute)'; lpRender();
+  try { lpPut(await lpCall(`/items/${id}/reel`, {voiceover: vo, voice, version})); } catch (e) { alert(e.message); }
+  delete lpBusy[id]; lpRender();
+}
+async function lpReelAd(id, n) {
+  if (!confirm(`Upload reel ${n} to Meta and create a PAUSED ad in Test – Loop? It becomes its own test card.`)) return;
+  lpBusy[id] = 'Uploading the reel to Meta and creating the paused ad… (up to 3 min)'; lpRender();
+  try { const j = await lpCall(`/items/${id}/reel-ad`, {reel: n}); lpPut(j.parent); lpPut(j.child); } catch (e) { alert(e.message); }
+  delete lpBusy[id]; lpRender();
+}
+let lpIgUsual = null, lpIgOpen = {};
+async function lpLoadIgStats() {
+  try { const j = await lpCall('/ig-stats'); (j.items || []).forEach(lpPut); lpIgUsual = j.usual; lpRender(); } catch (e) {}
+}
+function lpAgo(iso) { const d = Math.floor((Date.now() - new Date(iso)) / 864e5); return d <= 0 ? 'today' : d === 1 ? '1 day ago' : d + ' days ago'; }
+function lpIgBlock(it) {
+  const posts = it.ig_posts || [];
+  let h = `<div class="lp-reel"><div class="lp-step" style="font-size:13px">📱 Instagram first</div>`;
+  posts.forEach(p => {
+    const s = p.stats || {}, u = lpIgUsual;
+    h += `<div class="lp-igpost"><div><b>${p.kind === 'reel' ? 'Reel' : 'Image'} posted ${lpAgo(p.at)}</b> · ${p.permalink ? `<a href="${lpEsc(p.permalink)}" target="_blank" rel="noopener">view ↗</a>` : ''}</div>
+      <div class="lp-igstats">❤️ ${s.likes ?? '–'} · 💬 ${s.comments ?? '–'}${s.reach != null ? ` · reach ${s.reach}` : ''}${s.saved != null ? ` · saves ${s.saved}` : ''}${s.shares != null ? ` · shares ${s.shares}` : ''}${s.views != null ? ` · views ${s.views}` : ''}</div>
+      ${u ? `<div class="lp-hint">Your usual post: ❤️ ${u.likes} · 💬 ${u.comments} (last ${u.posts})</div>` : ''}
+      ${p.child ? `<div class="lp-why">✅ Running as an ad — see Running tests.</div>` : `<div class="lp-actions"><button class="lp-btn ok" onclick="lpIgAd('${it.id}',${p.n})">Make ad from this post</button></div>`}</div>`;
+  });
+  if (lpIgOpen[it.id] || (it.ig_draft && !posts.length)) {
+    const vers = it.versions || [], reels = it.reels || [];
+    const opts = vers.map(x => `<option value="image:${x.n}"${x.n === (lpSel[it.id] || vers.length) ? ' selected' : ''}>Image v${x.n}</option>`).concat(reels.map(r => `<option value="reel:${r.n}">Reel ${r.n} (${r.seconds}s)</option>`)).join('');
+    h += `<div class="lp-copy"><small>Caption (edit freely)</small><textarea id="lpCap-${it.id}" style="min-height:140px">${lpEsc(it.ig_draft || '')}</textarea>
+      <small>What to post</small><select id="lpIgWhat-${it.id}">${opts}</select>
+      <div class="lp-actions"><button class="lp-btn ok" onclick="lpIgPost('${it.id}')">📱 Post now on Instagram</button><button class="lp-btn" onclick="lpIgDraft('${it.id}')">↻ New caption</button></div></div>`;
+  } else {
+    h += `<div class="lp-hint">Post it on your feed, let it collect likes and comments for 2–3 days, then run the ad on that same post.</div>
+      <div class="lp-actions"><button class="lp-btn" onclick="lpIgDraft('${it.id}')">${posts.length ? '📱 Post again' : '📱 Post to Instagram first'}</button></div>`;
+  }
+  return h + '</div>';
+}
+async function lpIgDraft(id) {
+  lpBusy[id] = 'Claude is writing the caption…'; lpRender();
+  try { lpPut(await lpCall(`/items/${id}/ig-draft`, {})); lpIgOpen[id] = true; } catch (e) { alert(e.message); }
+  delete lpBusy[id]; lpRender();
+}
+async function lpIgPost(id) {
+  const caption = document.getElementById('lpCap-' + id).value, what = document.getElementById('lpIgWhat-' + id).value.split(':');
+  if (!confirm(`Post this ${what[0]} publicly on the Ekisha Instagram now?`)) return;
+  lpBusy[id] = what[0] === 'reel' ? 'Posting the reel to Instagram… (1–3 min)' : 'Posting to Instagram…'; lpRender();
+  try { lpPut(await lpCall(`/items/${id}/ig-post`, {kind: what[0], number: +what[1], caption})); delete lpIgOpen[id]; } catch (e) { alert(e.message); }
+  delete lpBusy[id]; lpRender();
+}
+async function lpIgAd(id, n) {
+  if (!confirm('Create a PAUSED ad in Test – Loop that runs this Instagram post (its likes and comments show on the ad)?')) return;
+  lpBusy[id] = 'Creating the ad from your post…'; lpRender();
+  try { const j = await lpCall(`/items/${id}/ig-ad`, {post: n}); lpPut(j.parent); lpPut(j.child); } catch (e) { alert(e.message); }
+  delete lpBusy[id]; lpRender();
+}
 function lpQc(q) {
   if (!q) return '';
   if (q.error) return `<div class="lp-qc check">QC: ${lpEsc(q.error)}</div>`;
@@ -634,13 +717,20 @@ function lpCard(it) {
   let h = `<div class="lp-card"><div class="lp-top"><a class="lp-prod" href="${lpEsc(p.url)}" target="_blank" rel="noopener">${lpEsc(p.title)} ↗</a>
     <span class="lp-chip ${lpEsc(it.status)}">${lpEsc(chip)}</span></div>
     <div class="lp-angle">${String(it.created_by || '').startsWith('auto') ? '🤖 ' : ''}${lpEsc(b.angle)}</div>${(it.directions || []).length ? `<div class="lp-why">Direction: ${it.directions.map(lpEsc).join(' · ')}</div>` : ''}<div class="lp-why">Why: ${lpEsc(b.why)}</div><div class="lp-scene">Scene: ${lpEsc(b.scene)}</div>`;
-  if (v) {
+  const rl = (it.reels || []).slice(-1)[0];
+  const isReel = (it.kind === 'reel' || it.kind === 'igpost') && !!rl;
+  if (it.kind === 'igpost') h += `<div class="lp-angle" style="margin-top:6px">📱 Ad running your Instagram post${it.ig_post && it.ig_post.permalink ? ` · <a href="${lpEsc(it.ig_post.permalink)}" target="_blank" rel="noopener">view post ↗</a>` : ''}</div>`;
+  if (isReel && rl) {
+    h += `<div class="lp-angle" style="margin-top:6px">🎬 Reel${it.kind === 'reel' ? ' ad' : ''} · ${lpEsc(rl.seconds)}s</div><video class="lp-video sm" src="${lpEsc(rl.url)}" controls playsinline preload="metadata"></video>
+      <div class="lp-vers"><a class="lp-dl" href="${lpEsc(rl.download_url || rl.url)}" download>⬇ Download reel</a></div>`;
+  } else if (v) {
     h += `<img class="lp-img${it.ad ? ' sm' : ''}" src="${lpEsc(v.url)}" alt="">`;
     h += `<div class="lp-vers">${vers.length > 1 ? vers.map(x => `<button class="${x.n === sel ? 'on' : ''}" onclick="lpSel['${it.id}']=${x.n};lpRender()">v${x.n}</button>`).join('') : ''}<a class="lp-dl" href="${lpEsc(v.download_url || v.url)}" download>⬇ Download v${v.n}</a></div>`;
     if (v.note) h += `<div class="lp-why">Fix asked: ${lpEsc(v.note)}</div>`;
     h += lpQc(v.qc);
   }
   if (it.last_error) h += `<div class="lp-qc fail">Last try failed: ${lpEsc(it.last_error)}</div>`;
+  if (!it.kind && v && it.status !== 'brief' && it.status !== 'rejected' && !busy) h += lpReelBlock(it) + lpIgBlock(it);
   if (busy) return h + `<div class="lp-busy"><span class="metrics-spinner" style="display:inline-block;vertical-align:middle;margin-right:6px"></span>${lpEsc(busy)}</div></div>`;
   if (it.status === 'brief') {
     h += `<div class="lp-actions"><button class="lp-btn primary" onclick="lpAct('${it.id}','make')">🎨 Make image</button><button class="lp-btn" onclick="lpAct('${it.id}','reject')">✕ Drop</button></div>`;
