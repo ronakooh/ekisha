@@ -941,7 +941,7 @@ function lpImageSection(it) {
   if (v) {
     h += `<img class="lp-img" src="${lpEsc(v.url)}" alt="">
       <div class="lp-vers">${vers.length > 1 ? vers.map(x => `<button class="${x.n === sel ? 'on' : ''}" onclick="lpSel['${it.id}']=${x.n};lpRender()">v${x.n}</button>`).join('') : ''}<a class="lp-dl" href="${lpEsc(v.download_url || v.url)}" download>⬇ Download v${v.n}</a></div>
-      <div class="lp-why">${v.look ? 'Look: ' + lpEsc(LP_LOOKS[v.look] || v.look) : ''}${v.model_name ? ' · Face: ' + lpEsc(v.model_name) : ''}${v.note ? ' · Fix asked: ' + lpEsc(v.note) : ''}</div>${lpQc(v.qc)}`;
+      <div class="lp-why">${v.look ? 'Look: ' + lpEsc(LP_LOOKS[v.look] || v.look) : ''}${v.model_name ? ' · Face: ' + lpEsc(v.model_name) + (v.face_match != null ? ` (looks like her: ${v.face_match}/10)` : '') : ''}${v.note ? ' · Fix asked: ' + lpEsc(v.note) : ''}</div>${lpQc(v.qc)}`;
   }
   if (it.last_error) h += `<div class="lp-qc fail">Last try failed: ${lpEsc(it.last_error)}</div>`;
   if (busy) return h;
