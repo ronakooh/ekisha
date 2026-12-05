@@ -313,6 +313,12 @@ body.rail-mode .header{background:#2b221b}
 .tag-new{background:#FBF1D6;color:#9A6A00}
 .tag-sched{background:#E6F3EA;color:#1F6B3A}
 .tag-flat{background:#F1EDE8;color:#666}
+.sched-switch{display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-size:12px;font-weight:600;color:#444}
+.sched-switch input{display:none}
+.sched-switch .sw{width:34px;height:19px;border-radius:10px;background:#cfc8bf;position:relative;transition:.2s}
+.sched-switch .sw::after{content:'';position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#fff;transition:.2s}
+.sched-switch input:checked + .sw{background:#1F6B3A}
+.sched-switch input:checked + .sw::after{left:17px}
 .sched-box{border:1px solid var(--border,#e5e0d8);border-radius:12px;padding:10px 12px;margin:10px 0}
 .sched-box.sched-new{border-color:#E3B341;background:#FFFBF0}
 .sched-title{font-weight:650;font-size:13.5px;margin-bottom:8px}
@@ -1089,19 +1095,20 @@ let breakdownSortState = {}; // stateKey -> {col, dir}; absent = default sort fo
 let breakdownMeta = {}; // stateKey -> {labelHeader, tableKey, idx}, needed to rebuild the table on a header click
 
 // ── LOAD STATUS ──
-async function setSchedule(idx, on) {
+async function setSchedule(idx, on, box) {
   const c = campaigns[idx];
   if (!c || (!!c.apply_schedule === on && !c.new)) return;
+  const undo = () => { if (box) box.checked = !on; };
   const msg = on ? `Let the hourly schedule manage "${c.campaign}"? Its baseline becomes today's budget (₹${(c.live_rs || 0).toLocaleString('en-IN')}).`
                  : `Keep "${c.campaign}" on a flat budget? If it was following the schedule, its budget goes back to its baseline.`;
-  if (!confirm(msg)) return;
+  if (!confirm(msg)) { undo(); return; }
   try {
     const res = await apiFetch(`${SERVICE_URL}/?action=set_schedule&id=${encodeURIComponent(c.campaign_id)}&on=${on ? 1 : 0}`);
     const data = await res.json();
     if (data.status !== 'ok') throw new Error(data.error || 'Failed');
     if (data.note) alert(data.note);
     await loadStatus();
-  } catch (e) { alert('Could not change it: ' + e.message); }
+  } catch (e) { undo(); alert('Could not change it: ' + e.message); }
 }
 
 async function loadStatus() {
@@ -1349,7 +1356,7 @@ function renderPills() {
         <div class="pill-name">${c.campaign}</div>
         <span class="pill-badge ${badgeClass}">${badgeText}</span>
       </div>
-      <div class="pill-tags">${c.new ? '<span class="tag-new">NEW — choose schedule</span>' : ''}${c.cbo === false ? '<span class="tag-flat">Ad-set budgets</span>' : c.apply_schedule ? '<span class="tag-sched">🕒 Hourly schedule</span>' : '<span class="tag-flat">Flat budget</span>'}</div>
+      <div class="pill-tags">${c.new ? '<span class="tag-new">NEW — choose below</span>' : ''}${c.cbo === false ? '<span class="tag-flat">Ad-set budgets — schedule not possible</span>' : `<label class="sched-switch" onclick="event.stopPropagation()"><input type="checkbox" ${c.apply_schedule ? 'checked' : ''} onchange="setSchedule(${idx}, this.checked, this)"><span class="sw"></span><span class="sw-label">Hourly schedule ${c.apply_schedule ? 'ON' : 'OFF'}</span></label>`}</div>
       ${statsHtml}
     `;
     grid.appendChild(pill);
