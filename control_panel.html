@@ -474,6 +474,18 @@ body.rail-mode .header{background:#2b221b}
 #loopTab .lp-warn{color:var(--red)!important}
 #loopTab .lp-okc{color:var(--green)!important}
 #loopTab .lp-face small{font-size:11px;text-align:center;line-height:1.25}
+#loopTab .lp-stack{position:relative}
+#loopTab .lp-stack img{position:absolute;width:44px;height:56px;border-radius:6px;border:2px solid #fff;object-fit:cover}
+#loopTab .lp-stack img:nth-child(1){left:0;top:0}#loopTab .lp-stack img:nth-child(2){left:6px;top:7px}#loopTab .lp-stack img:nth-child(3){left:12px;top:14px}
+#loopTab .lp-pickgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+#loopTab .lp-pick{position:relative;border:2px solid var(--border);border-radius:10px;padding:4px;cursor:pointer;background:#fff}
+#loopTab .lp-pick.on{border-color:var(--pink);background:#fdf3f6}
+#loopTab .lp-pick img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:7px;display:block}
+#loopTab .lp-pick i{position:absolute;top:8px;left:8px;background:var(--pink);color:#fff;font-style:normal;font-weight:700;border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:13px}
+#loopTab .lp-pick small{display:block;font-size:11px;margin-top:3px;line-height:1.25}
+#loopTab .lp-colstrip{display:flex;gap:8px;overflow-x:auto;padding:8px 0}
+#loopTab .lp-colstrip div{flex:0 0 108px;font-size:11px}
+#loopTab .lp-colstrip img{width:108px;aspect-ratio:4/5;object-fit:cover;border-radius:8px;display:block;margin-bottom:3px}
 #loopTab .lp-igpost{background:#f6f4f0;border-radius:10px;padding:9px 10px;margin-top:8px;font-size:12.5px}
 #loopTab .lp-igstats{font-size:13.5px;margin:4px 0}
 #loopTab .lp-reelopts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
@@ -953,7 +965,68 @@ function lpGroups() {
     live: lpItems.filter(i => i.ad && ['approved', 'promoted', 'stopped'].includes(i.status)),
   };
 }
-function lpGo(view) { lpView = view; lpDetailId = null; lpRender(); window.scrollTo(0, 0); }
+function lpGo(view) { lpView = view; lpDetailId = null; lpColId = null; lpPick = null; lpRender(); window.scrollTo(0, 0); if (view === 'content') lpLoadCols(); }
+// ── multi-product carousels ──
+let lpCols = [], lpPick = null, lpColId = null, lpColBusy = '';
+async function lpLoadCols() { try { lpCols = (await lpCall('/collections')).collections || []; lpRender(); } catch (e) {} }
+function lpColSection() {
+  const rows = lpCols.slice(0, 8).map(c => {
+    const st = (c.ig_posts || []).length ? '📱 posted' : (c.scheduled || {}).status === 'scheduled' ? '🗓 scheduled' : 'draft';
+    return `<div class="lp-rowi" onclick="lpColId='${c.id}';lpDetailOpen='ig';lpRender()"><div class="lp-th lp-stack">${c.slides.slice(0, 3).map(sl => `<img src="${lpEsc(sl.url)}" alt="">`).join('')}</div>
+      <div class="lp-rt"><b>📚 ${lpEsc(c.title)}</b><small>${c.slides.length} products · ${st}${(c.ads || []).length ? ' · 🧩 ad made' : ''}</small></div></div>`;
+  }).join('');
+  return `<div class="lp-group">📚 Carousels <button class="lp-mini" onclick="lpPick=[];lpRender()">＋ Make a carousel</button></div>${rows || '<div class="lp-hint" style="margin:0 2px 8px">Put several products (each with its own face and location) into one Instagram carousel, or one carousel ad.</div>'}`;
+}
+function lpPicker(rows) {
+  const opts = rows.filter(i => (i.versions || []).length);
+  return `<button class="lp-back" onclick="lpPick=null;lpRender()">‹ Back</button><div class="lp-card">
+    <div class="lp-step">Pick 2–10 creatives, in the order they should appear</div>
+    <div class="lp-hint">Tap to add; tap again to remove. Each keeps its own face, look and location.</div>
+    <div class="lp-pickgrid">${opts.map(it => { const n = lpPick.indexOf(it.id); const v = (it.versions || []).find(x => x.n === ((it.ad || {}).version || it.versions.length)) || it.versions.slice(-1)[0];
+      return `<div class="lp-pick${n >= 0 ? ' on' : ''}" onclick="lpTogglePick('${it.id}')"><img src="${lpEsc(v.url)}" alt="">${n >= 0 ? `<i>${n + 1}</i>` : ''}<small>${lpEsc(lpShort((it.product || {}).title))}${v.model_name ? ' · ' + lpEsc(v.model_name) : ''}</small></div>`; }).join('') || '<div class="lp-empty">No images yet.</div>'}</div>
+    <input id="lpColTitle" placeholder="Name (optional), e.g. Winter cotton coords">
+    <div class="lp-actions"><button class="lp-btn primary" ${lpPick.length < 2 ? 'disabled' : ''} onclick="lpMakeCol()">Next → (${lpPick.length} picked)</button></div></div>`;
+}
+function lpTogglePick(id) { const i = lpPick.indexOf(id); if (i >= 0) lpPick.splice(i, 1); else if (lpPick.length < 10) lpPick.push(id); lpRender(); }
+async function lpMakeCol() {
+  try {
+    const c = await lpCall('/collections', {slides: lpPick.map(id => ({item_id: id})), title: (document.getElementById('lpColTitle') || {}).value || ''});
+    lpCols.unshift(c); lpPick = null; lpColId = c.id; lpDetailOpen = 'ig'; lpRender(); lpColCaption();
+  } catch (e) { alert(e.message); }
+}
+function lpColPut(c) { const i = lpCols.findIndex(x => x.id === c.id); if (i >= 0) lpCols[i] = c; else lpCols.unshift(c); }
+async function lpColRun(label, fn) { lpColBusy = label; lpRender(); try { await fn(); } catch (e) { alert(e.message); } lpColBusy = ''; lpRender(); }
+function lpColCaption() { return lpColRun('Claude is writing the caption…', async () => lpColPut(await lpCall(`/collections/${lpColId}/caption`, {}))); }
+function lpColDetail() {
+  const c = lpCols.find(x => x.id === lpColId); if (!c) return '';
+  const sch = c.scheduled || {};
+  let h = `<button class="lp-back" onclick="lpColId=null;lpRender()">‹ Back</button><div class="lp-card"><div class="lp-prod">📚 ${lpEsc(c.title)}</div>
+    <div class="lp-colstrip">${c.slides.map((sl, i) => `<div><img src="${lpEsc(sl.url)}" alt=""><small>${i + 1}. ${lpEsc(lpShort(sl.title))}${sl.model_name ? '<br>' + lpEsc(sl.model_name) : ''}</small></div>`).join('')}</div>`;
+  if (lpColBusy) h += `<div class="lp-busy lp-busybar"><span class="metrics-spinner" style="display:inline-block;vertical-align:middle;margin-right:6px"></span>${lpEsc(lpColBusy)}</div>`;
+  (c.ig_posts || []).forEach(p => { h += `<div class="lp-igpost">📱 Posted ${lpAgo(p.at)}${p.permalink ? ` · <a href="${lpEsc(p.permalink)}" target="_blank" rel="noopener">view ↗</a>` : ''}</div>`; });
+  if (sch.status === 'scheduled') h += `<div class="lp-igpost">🗓 Scheduled for ${lpEsc(new Date(sch.time).toLocaleString('en-IN', {weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'}))} <button class="lp-mini" onclick="lpColUnsched()">Cancel</button></div>`;
+  if (sch.status === 'failed') h += `<div class="lp-qc fail">Scheduled post failed: ${lpEsc(sch.error || '')}</div>`;
+  h += lpSec('ig', '📱 Post on Instagram (organic)', `<div class="lp-hint">Instagram doesn't let carousels posted this way be used as ads — use the carousel ad below for ads.</div>
+      <div class="lp-copy"><small>Caption</small><textarea id="lpColCap" style="min-height:150px">${lpEsc(c.caption_draft || '')}</textarea>
+      <small>When</small><div class="lp-reelopts" style="margin-top:0"><select id="lpColWhen" onchange="document.getElementById('lpColTime').style.display=this.value==='later'?'':'none'"><option value="now">Post now</option><option value="later">Schedule</option></select>
+      <input type="datetime-local" id="lpColTime" value="${lpDefaultTime()}" style="display:none;width:auto"></div></div>
+      <div class="lp-actions"><button class="lp-btn ok" onclick="lpColPost()">📱 Post carousel</button><button class="lp-btn" onclick="lpColCaption()">↻ New caption</button></div>`);
+  h += lpSec('ad', '🧩 Carousel ad', `<div class="lp-hint">A separate paused ad in Test – Loop: one card per product (its image, name, price) linking to its own product page. It appears in Live tests with its own verdict.</div>
+      ${(c.ads || []).length ? `<div class="lp-why">✅ Carousel ad created — see Live tests.</div>` : ''}
+      <div class="lp-actions"><button class="lp-btn ok" onclick="lpColAd()">🧩 ${(c.ads || []).length ? 'Make another' : 'Make carousel ad (paused)'}</button></div>`);
+  return h + '</div>';
+}
+function lpColPost() {
+  const caption = document.getElementById('lpColCap').value, later = document.getElementById('lpColWhen').value === 'later', tv = document.getElementById('lpColTime').value;
+  const body = {caption}; if (later) { if (!tv) { alert('Pick a date and time.'); return; } body.scheduled_time = lpWithOffset(tv); }
+  if (!confirm(later ? 'Schedule this carousel on the Ekisha Instagram?' : 'Post this carousel publicly on the Ekisha Instagram now?')) return;
+  lpColRun(later ? 'Scheduling…' : 'Posting the carousel to Instagram…', async () => lpColPut(await lpCall(`/collections/${lpColId}/post`, body)));
+}
+function lpColUnsched() { if (confirm('Cancel the scheduled carousel?')) lpColRun('Cancelling…', async () => lpColPut(await lpCall(`/collections/${lpColId}/unschedule`, {}))); }
+function lpColAd() {
+  if (!confirm('Create a PAUSED carousel ad in Test – Loop from these products?')) return;
+  lpColRun('Uploading images and creating the carousel ad…', async () => { const j = await lpCall(`/collections/${lpColId}/ad`, {message: (document.getElementById('lpColCap') || {}).value || ''}); lpColPut(j.collection); lpPut(j.child); });
+}
 function lpOpen(id, section) { lpDetailId = id; lpDetailOpen = section || 'image'; lpRender(); window.scrollTo(0, 0); }
 function lpNavRender(g) {
   const b = (k, label, n) => `<button class="${lpView === k && !lpDetailId ? 'on' : ''}" onclick="lpGo('${k}')">${label}${n ? ` <i>${n}</i>` : ''}</button>`;
@@ -1060,6 +1133,11 @@ function lpRender() {
   let rows = g[lpView] || [];
   let h = '';
   if (lpView === 'live') h += `<div class="lp-group">Test ads <button class="lp-mini" onclick="lpLoadResults()">↻ Refresh results</button></div>`;
+  if (lpView === 'content') {
+    if (lpColId) { list.innerHTML = lpColDetail(); return; }
+    if (lpPick) { list.innerHTML = lpPicker(rows); return; }
+    h += lpColSection() + `<div class="lp-group">Single creatives</div>`;
+  }
   h += rows.length ? rows.map(it => lpRow(it, lpView)).join('') : `<div class="lp-empty">${empty}</div>`;
   if (lpView === 'review') {
     const past = lpItems.filter(i => i.status === 'rejected');
