@@ -420,7 +420,9 @@ body.rail-mode .header{background:#2b221b}
     <div class="lp-form" style="margin-top:10px">
       <div class="lp-step">2 · Write the briefs</div>
       <div class="lp-row2"><label>How many <select id="lpCount"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
-      <label>Look <select id="lpLook"><option value="editorial">Editorial</option><option value="golden">Golden hour</option><option value="studio">Minimal studio</option><option value="ugc">Real / UGC phone</option></select></label></div>
+      <label>Look <select id="lpLook"><option value="editorial">Editorial</option><option value="golden">Golden hour</option><option value="studio">Minimal studio</option></select></label></div>
+      <label>Background <select id="lpSet" onchange="document.getElementById('lpSetC').style.display=this.value==='custom'?'':'none'"><option value="auto">Auto (Claude picks a luxury location)</option><option value="haveli">Heritage haveli verandah</option><option value="colonial">Colonial villa staircase</option><option value="royal_room">Royal vintage drawing room</option><option value="palace">Palace courtyard</option><option value="art_deco">Art-deco hotel lobby</option><option value="villa">Mediterranean / Goan villa terrace</option><option value="garden">Palace garden / conservatory</option><option value="custom">Custom — I'll describe it</option></select></label>
+      <input id="lpSetC" style="display:none" placeholder="Describe the architecture / background, e.g. Chettinad mansion with athangudi tiles and teak pillars">
       <input id="lpHandles" placeholder="Products (optional): paste product links, comma separated">
       <input id="lpNote" placeholder="Note for this round (optional), e.g. focus on festive coords">
       <button class="lp-btn primary" id="lpBriefBtn" onclick="lpBriefs()">✨ Write briefs</button>
@@ -655,7 +657,7 @@ async function lpBriefs() {
   const handles = document.getElementById('lpHandles').value.split(',').map(s => s.trim()).filter(Boolean);
   btn.disabled = true; lpSay('Claude is reading your ad results, Intel and the catalogue… (about a minute)');
   try {
-    const j = await lpCall('/briefs', {count: +document.getElementById('lpCount').value, handles, note: document.getElementById('lpNote').value, directions: lpChosen(), look: document.getElementById('lpLook').value});
+    const j = await lpCall('/briefs', {count: +document.getElementById('lpCount').value, handles, note: document.getElementById('lpNote').value, directions: lpChosen(), look: document.getElementById('lpLook').value, setting: document.getElementById('lpSet').value, setting_custom: document.getElementById('lpSet').value === 'custom' ? document.getElementById('lpSetC').value.trim() : ''});
     (j.items || []).slice().reverse().forEach(lpPut);
     lpSay('');
     lpView = 'review'; lpDetailId = null;
@@ -668,13 +670,15 @@ async function lpAct(id, kind) {
   let path, body, label;
   const model_id = lpModelSel[id] || 'auto';
   const look = lpLookSel[id] || it.look || 'editorial';
-  if (kind === 'make') { path = `/items/${id}/generate`; body = {model_id, look}; label = 'Making the image and checking it against the product photos… (1–2 min)'; }
+  const st = lpSetSel[id] || {}; const setting = st.key || ''; const setting_custom = st.key === 'custom' ? (st.custom || '') : '';
+  if (setting === 'custom' && !setting_custom.trim()) { alert('Describe the background you want, or pick one from the list.'); return; }
+  if (kind === 'make') { path = `/items/${id}/generate`; body = {model_id, look, setting, setting_custom}; label = 'Making the image and checking it against the product photos… (1–2 min)'; }
   if (kind === 'redo') {
     const note = (document.getElementById('lpNote-' + id) || {}).value || '';
     const lastFace = ((it.versions || []).slice(-1)[0] || {}).model_id || 'none';
     const lastLook = ((it.versions || []).slice(-1)[0] || {}).look || it.look || 'editorial';
-    if (!note.trim() && (!lpModelSel[id] || lpModelSel[id] === lastFace) && look === lastLook) { alert('Write what to fix, or pick a different look or face.'); return; }
-    path = `/items/${id}/generate`; body = {note, model_id, look}; label = 'Making a new version… (1–2 min)';
+    if (!note.trim() && (!lpModelSel[id] || lpModelSel[id] === lastFace) && look === lastLook && !setting) { alert('Write what to fix, or pick a different look, background or face.'); return; }
+    path = `/items/${id}/generate`; body = {note, model_id, look, setting, setting_custom}; label = 'Making a new version… (1–2 min)';
   }
   if (kind === 'approve') {
     const v = lpSel[id] || it.versions.length;
@@ -860,20 +864,22 @@ function lpFacePicker(it) {
   const add = `<button class="lp-face" onclick="lpGo('faces')"><span>＋</span><small>Add / upload</small></button>`;
   return `<div class="lp-faces"><small>Face${lpModels.length ? '' : ' — no saved faces yet, so each image gets a new random face'}</small><div class="lp-facerow">${chip('auto', 'Auto', '')}${lpModels.map(m => chip(m.id, m.name, m.url)).join('')}${chip('none', 'Any', '')}${add}</div></div>`;
 }
+let lpEthSel = 'indian';
 function lpModelsRender() {
   const el = document.getElementById('lpModels'); if (!el) return;
   el.innerHTML = `<div class="lp-form"><div class="lp-group" style="margin:0">👩 Model faces</div>
     <div class="lp-hint">“Auto” rotates through these so the same face isn't repeated. These are fictional AI faces unless you upload your own.</div>
     <div class="lp-facerow">${lpModels.map(m => `<div class="lp-face"><img src="${lpEsc(m.url)}" alt=""><small>${lpEsc(m.name)} · used ${m.used || 0}</small><small style="color:var(--muted)">${lpEsc(m.description)}${m.build ? ' · ' + lpEsc(m.build) : ''}</small>${m.check && m.check.similar != null ? `<small class="${m.check.similar > 4 ? 'lp-warn' : 'lp-okc'}">${m.check.similar > 4 ? '⚠️ looks like ' + lpEsc(m.check.closest || 'another face') : '✓ distinct'} · matches brief ${m.check.follows}/10</small>` : ''}<button class="lp-mini" onclick="lpDerive('${m.id}','restyle')">✨ New look</button><button class="lp-mini" onclick="lpDerive('${m.id}','inspired')">👯 Similar new face</button><button class="lp-mini" onclick="lpRetireModel('${m.id}','${lpEsc(m.name)}')">Remove</button></div>`).join('') || '<div class="lp-hint">No faces yet.</div>'}</div>
+    <div class="lp-reelopts" style="margin-top:6px"><small>Look of new faces</small><select id="lpEth" onchange="lpEthSel=this.value">${Object.entries(LP_ETH).map(([k, n]) => `<option value="${k}"${k === lpEthSel ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
     <div class="lp-actions" style="margin-top:4px"><button class="lp-btn primary" onclick="lpMakeVaried(4)">🎲 Make 4 different faces</button><button class="lp-btn" onclick="lpAudit()">🔍 Find lookalikes</button></div>
-    <div class="lp-hint">Each new face gets a different age, skin tone, face shape, hairstyle and one distinctive detail, and avoids looking like the faces you already have.</div>
+    <div class="lp-hint">Every face is an attractive woman aged 21–28 in the look you pick. Each gets a different face shape, hairstyle, eyes and one distinctive detail, and is checked so she doesn't look like the faces you already have.</div>
     ${lpModelBusy ? `<div class="lp-busy"><span class="metrics-spinner" style="display:inline-block;vertical-align:middle;margin-right:6px"></span>${lpEsc(lpModelBusy)}</div>` : ''}
-    ${lpStarters.length ? `<small>Starter faces (tap to create, ~20s each)</small><div class="lp-reelopts" style="margin-top:0">${lpStarters.map((st, i) => `<button class="lp-btn" onclick="lpMakeStarter(${i})">+ ${lpEsc(st.name)}</button>`).join('')}</div>` : ''}
-    <small>New face</small><input id="lpMName" placeholder="Name, e.g. Isha"><input id="lpMDesc" placeholder="Age, skin tone, hair, face — e.g. early 30s, dusky skin, short curly hair, dimples"><input id="lpMBuild" placeholder="Build (optional), e.g. petite / average / curvy, plus-size">
+    ${lpStarters.length ? `<small>Starter faces (tap to create, ~20s each)</small><div class="lp-reelopts" style="margin-top:0">${lpStarters.map((st, i) => `<button class="lp-btn" onclick="lpMakeStarter(${i})">+ ${lpEsc(st.name)}${st.ethnicity ? " · " + lpEsc(LP_ETH[st.ethnicity] || st.ethnicity) : ""}</button>`).join('')}</div>` : ''}
+    <small>New face</small><input id="lpMName" placeholder="Name, e.g. Isha"><input id="lpMDesc" placeholder="Hair, eyes, face — e.g. 24, wavy chestnut hair, green eyes, dimples (always kept in her 20s)"><input id="lpMBuild" placeholder="Build (optional), e.g. petite / average / curvy, plus-size">
     <div class="lp-reelopts" style="margin-top:0"><button class="lp-btn" onclick="lpMakeModel()">✨ Create AI face</button></div>
     <small>Create new faces from a reference photo — you get new, fictional women with her age range, skin tone and styling, but different faces and hair (the photo itself isn't kept)</small>
     <input type="file" id="lpRFile" accept="image/*"><input id="lpRNote" placeholder="Optional: what to change, e.g. a little older, curly hair">
-    <div class="lp-reelopts" style="margin-top:0"><select id="lpRCount"><option value="1">1 face</option><option value="2" selected>2 faces</option><option value="3">3 faces</option></select><button class="lp-btn" onclick="lpFromRef()">✨ Create from reference</button></div>
+    <div class="lp-reelopts" style="margin-top:0"><select id="lpREth"><option value="auto">Same look as reference</option>${Object.entries(LP_ETH).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><select id="lpRCount"><option value="1">1 face</option><option value="2" selected>2 faces</option><option value="3">3 faces</option></select><button class="lp-btn" onclick="lpFromRef()">✨ Create from reference</button></div>
     <small>Or upload a real model's face (only with her permission)</small><input type="file" id="lpMFile" accept="image/*">
     <label class="lp-toggle"><input type="checkbox" id="lpMConsent"> She has agreed to her face being used in Ekisha ads</label>
     <div class="lp-reelopts" style="margin-top:0"><button class="lp-btn" onclick="lpUploadModel()">⬆ Upload face</button></div></div>`;
@@ -887,7 +893,7 @@ function lpMakeStarter(i) { const st = lpStarters[i]; lpModelCall('/models', st,
 function lpMakeModel() {
   const name = document.getElementById('lpMName').value.trim(), description = document.getElementById('lpMDesc').value.trim(), build = document.getElementById('lpMBuild').value.trim();
   if (!name || description.length < 10) { alert('Give a name and a short description.'); return; }
-  lpModelCall('/models', {name, description, build}, `Creating ${name}…`);
+  lpModelCall('/models', {name, description, build, ethnicity: lpEthSel}, `Creating ${name}…`);
 }
 function lpUploadModel() {
   const f = document.getElementById('lpMFile').files[0], name = document.getElementById('lpMName').value.trim() || 'Model';
@@ -919,8 +925,8 @@ async function lpAudit() {
 }
 async function lpMakeVaried(n) {
   for (let i = 0; i < n; i++) {
-    lpModelBusy = `Creating face ${i + 1} of ${n} — each one is checked against your other faces and redone if it looks alike (up to ~1 min each)…`; lpModelsRender();
-    try { await lpCall('/models/varied', {count: 1}); await lpLoadModels(); } catch (e) { alert(e.message); break; }
+    lpModelBusy = `Creating ${LP_ETH[lpEthSel]} face ${i + 1} of ${n} — each one is checked against your other faces and redone if it looks alike (up to ~1 min each)…`; lpModelsRender();
+    try { await lpCall('/models/varied', {count: 1, ethnicity: lpEthSel}); await lpLoadModels(); } catch (e) { alert(e.message); break; }
   }
   lpModelBusy = ''; lpModelsRender();
 }
@@ -932,7 +938,7 @@ function lpFromRef() {
   rd.onload = async () => {
     for (let i = 0; i < count; i++) {
       lpModelBusy = `Creating face ${i + 1} of ${count} from your reference (checked so it doesn't look like your other faces)…`; lpModelsRender();
-      try { await lpCall('/models/from-reference', {image_base64: rd.result, name: name ? (count > 1 ? `${name} ${i + 1}` : name) : '', change: document.getElementById('lpRNote').value.trim(), count: 1}); await lpLoadModels(); }
+      try { await lpCall('/models/from-reference', {image_base64: rd.result, name: name ? (count > 1 ? `${name} ${i + 1}` : name) : '', change: document.getElementById('lpRNote').value.trim(), count: 1, ethnicity: document.getElementById('lpREth').value}); await lpLoadModels(); }
       catch (e) { alert(e.message); break; }
     }
     lpModelBusy = ''; lpModelsRender();
@@ -949,9 +955,16 @@ function lpQc(q) {
   return `<div class="lp-qc ${v}"><b>${label}</b> · garment match ${lpEsc(q.garment_match ?? '?')}/10 · looks real ${lpEsc(q.looks_real ?? '?')}/10
     ${list(q.differences, 'Differences')}${list(q.artefacts, 'Odd bits')}</div>`;
 }
-let lpView = null, lpDetailId = null, lpDetailOpen = 'image', lpShowPast = false, lpLookSel = {};
+let lpView = null, lpDetailId = null, lpDetailOpen = 'image', lpShowPast = false, lpLookSel = {}, lpSetSel = {};
 const LP_CHIP = {brief: 'Brief', review: 'To review', approved: 'In test', promoted: 'Moved to main', stopped: 'Paused', rejected: 'Rejected'};
-const LP_LOOKS = {editorial: 'Editorial', golden: 'Golden hour', studio: 'Minimal studio', ugc: 'Real / UGC phone'};
+const LP_LOOKS = {editorial: 'Editorial', golden: 'Golden hour', studio: 'Minimal studio'};
+const LP_SETS = {'': 'Keep / Auto', haveli: 'Heritage haveli verandah', colonial: 'Colonial villa staircase', royal_room: 'Royal vintage drawing room', palace: 'Palace courtyard', art_deco: 'Art-deco hotel lobby', villa: 'Mediterranean / Goan villa terrace', garden: 'Palace garden / conservatory', custom: 'Custom — describe it'};
+const LP_ETH = {indian: 'Indian', western: 'Western (European / American)', latina: 'Latina', east_asian: 'East Asian', black: 'Black (African / African-American)'};
+function lpSetPicker(it) {
+  const cur = lpSetSel[it.id] || {key: (it.setting && it.setting.key && it.setting.key !== 'auto') ? it.setting.key : '', custom: (it.setting && it.setting.custom) || ''};
+  lpSetSel[it.id] = cur;
+  return `<small>Background</small><select onchange="lpSetSel['${it.id}'].key=this.value;document.getElementById('lpSetC-${it.id}').style.display=this.value==='custom'?'':'none'">${Object.entries(LP_SETS).map(([k, n]) => `<option value="${k}"${k === cur.key ? ' selected' : ''}>${n}</option>`).join('')}</select><input id="lpSetC-${it.id}" style="display:${cur.key === 'custom' ? '' : 'none'}" value="${lpEsc(cur.custom)}" oninput="lpSetSel['${it.id}'].custom=this.value" placeholder="Describe the architecture / background">`;
+}
 function lpShort(t) { t = String(t || '').split('|')[0].trim(); return t.length > 34 ? t.slice(0, 33) + '…' : t; }
 function lpThumb(it) {
   const v = (it.versions || []).slice(-1)[0];
@@ -1059,17 +1072,17 @@ function lpImageSection(it) {
   if (v) {
     h += `<img class="lp-img" src="${lpEsc(v.url)}" alt="">
       <div class="lp-vers">${vers.length > 1 ? vers.map(x => `<button class="${x.n === sel ? 'on' : ''}" onclick="lpSel['${it.id}']=${x.n};lpRender()">v${x.n}</button>`).join('') : ''}<a class="lp-dl" href="${lpEsc(v.download_url || v.url)}" download>⬇ Download v${v.n}</a></div>
-      <div class="lp-why">${v.look ? 'Look: ' + lpEsc(LP_LOOKS[v.look] || v.look) : ''}${v.model_name ? ' · Face: ' + lpEsc(v.model_name) + (v.face_match != null ? ` (looks like her: ${v.face_match}/10)` : '') : ''}${v.note ? ' · Fix asked: ' + lpEsc(v.note) : ''}</div>${lpQc(v.qc)}`;
+      <div class="lp-why">${v.look ? 'Look: ' + lpEsc(LP_LOOKS[v.look] || v.look) : ''}${v.setting ? ' · Background: ' + lpEsc(v.setting) : ''}${v.model_name ? ' · Face: ' + lpEsc(v.model_name) + (v.face_match != null ? ` (looks like her: ${v.face_match}/10)` : '') : ''}${v.note ? ' · Fix asked: ' + lpEsc(v.note) : ''}</div>${lpQc(v.qc)}`;
   }
   if (it.last_error) h += `<div class="lp-qc fail">Last try failed: ${lpEsc(it.last_error)}</div>`;
   if (busy) return h;
   if (it.status === 'brief') {
-    h += `<div class="lp-copy">${lpLookPicker(it)}</div>${lpFacePicker(it)}
+    h += `<div class="lp-copy">${lpLookPicker(it)}${lpSetPicker(it)}</div>${lpFacePicker(it)}
       <div class="lp-actions"><button class="lp-btn primary" onclick="lpAct('${it.id}','make')">🎨 Make image</button><button class="lp-btn" onclick="lpAct('${it.id}','reject')">✕ Drop</button></div>`;
   } else if (it.status === 'review') {
     h += `<div class="lp-actions"><button class="lp-btn ok" onclick="lpAct('${it.id}','approve')">✅ Approve v${sel} → paused ad</button><button class="lp-btn" onclick="lpAct('${it.id}','reject')">✕ Reject</button></div>
       <details class="lp-sub2"><summary>↻ Not right? Make another version</summary><div class="lp-copy"><small>What to fix (optional if you change the look or face)</small>
-      <textarea id="lpNote-${it.id}" placeholder="e.g. print is smaller on the real kurta; make it more premium"></textarea>${lpLookPicker(it)}</div>${lpFacePicker(it)}
+      <textarea id="lpNote-${it.id}" placeholder="e.g. print is smaller on the real kurta; make it more premium"></textarea>${lpLookPicker(it)}${lpSetPicker(it)}</div>${lpFacePicker(it)}
       <div class="lp-actions"><button class="lp-btn" onclick="lpAct('${it.id}','redo')">↻ Make new version</button></div></details>
       <details class="lp-sub2"><summary>✏️ Ad headline & text</summary><div class="lp-copy"><small>Headline (max 40)</small><input id="lpHl-${it.id}" maxlength="40" value="${lpEsc(b.headline)}">
       <small>Ad text</small><textarea id="lpPt-${it.id}">${lpEsc(b.primary_text)}</textarea></div></details>`;
