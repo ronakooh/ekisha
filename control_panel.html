@@ -22,7 +22,7 @@ function decodeJwt(t) {
 function tokenValid() { return ID_TOKEN && Date.now() < ID_EXP - 60000; }
 function loadSavedToken() {
   try {
-    const s = JSON.parse(sessionStorage.getItem(TOKEN_KEY) || 'null');
+    const s = JSON.parse(localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || 'null');
     if (s && s.t && Date.now() < s.exp - 60000) { ID_TOKEN = s.t; ID_EXP = s.exp; ID_EMAIL = s.email || ''; }
   } catch (e) {}
 }
@@ -33,7 +33,7 @@ function onSignIn(resp) {
     return;
   }
   ID_TOKEN = resp.credential; ID_EXP = (p.exp || 0) * 1000; ID_EMAIL = p.email;
-  try { sessionStorage.setItem(TOKEN_KEY, JSON.stringify({t: ID_TOKEN, exp: ID_EXP, email: ID_EMAIL})); } catch (e) {}
+  try { localStorage.setItem(TOKEN_KEY, JSON.stringify({t: ID_TOKEN, exp: ID_EXP, email: ID_EMAIL})); } catch (e) {}
   scheduleRenew();
   const waiters = signInWaiters; signInWaiters = [];
   waiters.forEach(fn => fn());
@@ -63,22 +63,44 @@ function showSignIn(msg) {
 }
 function signOut() {
   ID_TOKEN = ''; ID_EXP = 0;
-  try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) {}
+  try { sessionStorage.removeItem(TOKEN_KEY); localStorage.removeItem(TOKEN_KEY); } catch (e) {}
   if (gsiReady) google.accounts.id.disableAutoSelect();
   location.reload();
 }
 function needSignIn(msg) {
   return new Promise(res => { signInWaiters.push(res); showSignIn(msg); });
 }
+// Phones pause a page when you switch apps, which kills any request in flight ("Load failed").
+// The server keeps working, so: reads are retried once you're back; long actions say so and the
+// Creatives tab refreshes itself until the result shows up.
+function waitVisible() {
+  return document.hidden ? new Promise(r => { const h = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', h); r(); } }; document.addEventListener('visibilitychange', h); }) : Promise.resolve();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (ID_TOKEN && ID_EXP - Date.now() < 10 * 60000 && gsiReady) { try { google.accounts.id.prompt(); } catch (e) {} }
+  window.dispatchEvent(new Event('ekisha-resume'));
+});
 // fetch() for our own back-ends: adds the sign-in token, and on 401 asks you to sign in again.
 async function apiFetch(url, opts) {
   opts = Object.assign({}, opts || {});
   if (!tokenValid()) await needSignIn('Your sign-in expired — sign in again');
   opts.headers = Object.assign({}, opts.headers || {}, {'Authorization': 'Bearer ' + ID_TOKEN});
-  const res = await fetch(url, opts);
+  let res;
+  try { res = await fetch(url, opts); }
+  catch (e) {
+    if ((opts.method || 'GET').toUpperCase() !== 'GET') {
+      const err = new Error('The connection dropped because the app went to the background. The work carries on — it will appear here by itself when it is done.');
+      err.bg = true; throw err;
+    }
+    await waitVisible(); await new Promise(r => setTimeout(r, 700));
+    if (!tokenValid()) await needSignIn('Your sign-in expired — sign in again');
+    opts.headers.Authorization = 'Bearer ' + ID_TOKEN;
+    res = await fetch(url, opts);
+  }
   if (res.status === 401) {
     ID_TOKEN = ''; ID_EXP = 0;
-    try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) {}
+    try { sessionStorage.removeItem(TOKEN_KEY); localStorage.removeItem(TOKEN_KEY); } catch (e) {}
     showSignIn('Your sign-in expired — sign in again, then repeat the last action');
   }
   return res;
@@ -555,13 +577,33 @@ function lpEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
 function lpSay(t, err) { const m = document.getElementById('lpMsg'); m.textContent = t || ''; m.className = 'lp-msg' + (err ? ' err' : ''); }
 async function lpCall(path, body) {
   const opts = body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
-  const res = await apiFetch(STUDIO_URL + '/loop' + path, opts);
+  let res;
+  try { res = await apiFetch(STUDIO_URL + '/loop' + path, opts); }
+  catch (e) { if (e.bg) lpBgWatch(); throw e; }
   let j = {}; try { j = await res.json(); } catch (e) {}
   if (!res.ok) throw new Error(j.detail || j.error || ('Error ' + res.status));
   return j;
 }
-let lpIdeaData = null;
+let lpIdeaData = null, lpBgUntil = 0, lpBgTimer = null;
 function lpInit() { if (!lpLoaded) lpLoad(); }
+// After a dropped connection: refresh quietly every 15 s for 6 min (and right away when you come back).
+function lpBgWatch() {
+  lpBgUntil = Date.now() + 6 * 60000;
+  if (!lpBgTimer) lpBgTimer = setInterval(() => { if (Date.now() > lpBgUntil) { clearInterval(lpBgTimer); lpBgTimer = null; return; } if (!document.hidden) lpQuietRefresh(); }, 15000);
+}
+async function lpQuietRefresh() {
+  try {
+    const j = await lpCall('/items'); lpItems = j.items || []; lpLoaded = true;
+    lpBusy = {};
+    if (lpView === 'faces' || lpModelBusy) { lpModelBusy = ''; await lpLoadModels(); }
+    if (lpView === 'content') await lpLoadCols();
+    if (lpView === 'trials') await lpLoadTrials();
+    if (lpView === 'catalog' || lpDetailId) { lpCat = null; await lpLoadCatalog(); }
+    lpRender();
+    lpItems.forEach(it => { const m = it.motion; if (m && !['done', 'failed'].includes(m.stage) && !lpMotionRunning[it.id]) lpMotionLoop(it.id); });
+  } catch (e) {}
+}
+window.addEventListener('ekisha-resume', () => { if (lpLoaded && document.getElementById('loopTab') && document.getElementById('loopTab').style.display !== 'none') lpQuietRefresh(); });
 async function lpIdeas() {
   const btn = document.getElementById('lpIdeasBtn'), box = document.getElementById('lpIdeas');
   btn.disabled = true;
@@ -592,6 +634,7 @@ async function lpLoad() {
   try { const j = await lpCall('/items'); lpItems = j.items || []; lpLoaded = true; lpRender(); }
   catch (e) { document.getElementById('lpList').innerHTML = `<div class="lp-empty">Could not load: ${lpEsc(e.message)}</div>`; return; }
   if (lpItems.some(i => i.ad)) lpLoadResults();
+  lpLoadGuard();
   if (lpItems.some(i => (i.ig_posts || []).length)) lpLoadIgStats();
   lpLoadModels();
   lpCall('/auto-status').then(a => {
@@ -603,7 +646,29 @@ async function lpLoad() {
     el.textContent = `🤖 Last automatic round ${f(last)}${r.made ? ` made ${r.made.length}` : ''}${r.whatsapp ? `, WhatsApp: ${String(r.whatsapp).startsWith('sent') ? 'sent' : String(r.whatsapp).startsWith('accepted') ? 'sent, but only arrives if you messaged the Alerts number in the last 24h' : r.whatsapp}` : ''}. Next around ${f(next)}.`;
   }).catch(() => {});
 }
-let lpBench = null, lpAdsets = null, lpResErr = '';
+let lpBench = null, lpAdsets = null, lpResErr = '', lpGuard = null, lpGuardBusy = false;
+async function lpLoadGuard() { try { lpGuard = await lpCall('/guard'); } catch (e) { lpGuard = {error: e.message}; } lpRender(); }
+async function lpGuardRun() {
+  lpGuardBusy = true; lpRender();
+  try { const j = await lpCall('/guard/run', {}); await lpLoadGuard(); await lpLoadResults(); if (!j.stopped.length && !j.warnings.length) alert('All good — nothing to stop, no warnings.'); }
+  catch (e) { alert(e.message); }
+  lpGuardBusy = false; lpRender();
+}
+function lpGuardBox() {
+  const g = lpGuard; if (!g) return '<div class="lp-hint">Checking ads…</div>';
+  if (g.error) return `<div class="lp-qc check">Ads check: ${lpEsc(g.error)}</div>`;
+  const r = g.rules || {}, rs = n => '₹' + Number(n || 0).toLocaleString('en-IN');
+  let h = '';
+  (g.warnings || []).forEach(w => { h += `<div class="lp-qc fail">${lpEsc(w.text)}</div>`; });
+  const recent = (g.stops || []).filter(x => Date.now() - new Date(x.at) < 7 * 864e5);
+  recent.forEach(x => { h += `<div class="lp-qc check">⏸ Auto-stopped ${lpAgo(x.at)}: <b>${lpEsc(x.name)}</b> — ${lpEsc(x.reason)}</div>`; });
+  const other = (g.log || []).filter(x => Date.now() - new Date(x.at) < 7 * 864e5 && /stopped running/.test(x.text));
+  other.forEach(x => { h += `<div class="lp-qc check">${lpEsc(x.text)} <small>${lpAgo(x.at)}</small></div>`; });
+  if (g.shop_error) h += `<div class="lp-hint">🛍 Shopify not connected to Studio yet, so tests are judged on Meta's count only (${lpEsc(g.shop_error)}).</div>`;
+  h += `<div class="lp-hint">🛡 Checked every hour${g.last_run ? ` (last ${new Date(g.last_run).toLocaleTimeString('en-IN', {hour: 'numeric', minute: '2-digit'})})` : ''}. A running test ad is paused automatically after ${rs(r.no_atc)} with no add-to-cart, ${rs(r.no_sale)} with no sale (Meta or Shopify), or ${rs(r.low_roas_spend)} below ${r.low_roas}x. You get a WhatsApp when an ad stops or a live campaign has no running ads.
+    <button class="lp-mini" ${lpGuardBusy ? 'disabled' : ''} onclick="lpGuardRun()">${lpGuardBusy ? 'Checking…' : '▶ Check now'}</button></div>`;
+  return h;
+}
 async function lpLoadResults() {
   try {
     const j = await lpCall('/results');
@@ -646,9 +711,10 @@ function lpResultBlock(it) {
   const b = (lpBench || {}).benchmark || {};
   const st = r.status === 'ACTIVE' ? 'Running' : (r.status || '').toLowerCase().replace(/_/g, ' ');
   return `<div class="lp-res ${lpEsc(r.verdict)}"><div class="lp-res-top"><b>${vlab}</b><span>${lpEsc(st)} · day ${r.days || 0}</span></div>
-    <div class="lp-res-grid"><div><b>₹${(r.spend || 0).toLocaleString('en-IN')}</b>spent</div><div><b>${r.purchases || 0}</b>purchases</div>
+    <div class="lp-res-grid"><div><b>₹${(r.spend || 0).toLocaleString('en-IN')}</b>spent</div><div><b>${r.purchases || 0}</b>sales</div>
     <div><b>${r.roas == null ? '–' : r.roas + 'x'}</b>ROAS</div><div><b>${r.ctr || 0}%</b>CTR</div></div>
     <div class="lp-res-why">${lpEsc(r.reason)}</div>
+    ${r.shop_orders != null ? `<div class="lp-res-why">🛍 Shopify: ${r.shop_orders} order${r.shop_orders === 1 ? '' : 's'} · ₹${(r.shop_revenue || 0).toLocaleString('en-IN')}${r.shop_roas != null ? ` (${r.shop_roas}x)` : ''} · Meta counted ${r.meta_purchases || 0}${r.add_to_cart != null ? ` · ${r.add_to_cart} add-to-carts` : ''}</div>` : (r.add_to_cart != null ? `<div class="lp-res-why">${r.add_to_cart} add-to-carts</div>` : '')}
     ${b.roas ? `<div class="lp-res-why">Coord-3 (your best ad): ${b.roas}x ROAS · ${b.ctr || '–'}% CTR</div>` : ''}</div>`;
 }
 function lpPut(item) { const i = lpItems.findIndex(x => x.id === item.id); if (i >= 0) lpItems[i] = item; else lpItems.unshift(item); }
@@ -712,6 +778,11 @@ function lpReelBlock(it) {
       <div class="lp-vers"><a class="lp-dl" style="margin-left:0" href="${lpEsc(r.download_url || r.url)}" download>⬇ Download reel</a></div>`;
     h += r.child ? `<div class="lp-why">✅ Made into a paused ad — see Running tests.</div>`
       : `<div class="lp-actions"><button class="lp-btn ok" onclick="lpReelAd('${it.id}',${r.n})">Make reel ${r.n} a paused ad</button></div>`;
+    const tr = (it.trials || []).filter(t => t.reel === r.n);
+    h += `<div class="lp-copy" style="margin-top:8px"><small>🧪 Test it free first — a trial reel is shown only to people who don't follow Ekisha${tr.length ? ` (posted ${tr.length}× — see 🧪 Trials)` : ''}</small>
+      <textarea id="lpTrCap-${it.id}" placeholder="Caption">${lpEsc(it.ig_draft || (it.brief || {}).primary_text || '')}</textarea>
+      <select id="lpTrStr-${it.id}"><option value="MANUAL">I'll decide if it goes on my profile</option><option value="SS_PERFORMANCE">Let Instagram share it to my profile if it does well</option></select></div>
+      <div class="lp-actions"><button class="lp-btn" onclick="lpTrial('${it.id}',${r.n})">🧪 Post as trial reel</button></div>`;
   } else {
     h += `<div class="lp-hint">A 9–12s vertical video: this image, then two real product photos, with captions and an optional voiceover of the ad text.</div>`;
   }
@@ -723,7 +794,82 @@ function lpReelBlock(it) {
     <div class="lp-actions"><button class="lp-btn primary" onclick="lpReel('${it.id}')">${r ? '↻ Make another reel' : '🎬 Make reel'}</button></div></div>`;
   return h;
 }
-let lpMotionRunning = {};
+let lpMotionRunning = {}, lpTrials = null, lpTrialUsual = null, lpCat = null, lpCatBusy = '';
+// ── Meta catalog: pick which photos / reels go to Meta for each product ──
+let lpCatLoading = false;
+async function lpLoadCatalog() { if (lpCatLoading) return; lpCatLoading = true; try { lpCat = await lpCall('/catalog'); } catch (e) { lpCat = {error: e.message}; } lpCatLoading = false; lpRender(); }
+function lpCatProd(it) { return ((lpCat || {}).products || []).find(p => p.handle === (it.product || {}).handle) || {images: [], videos: []}; }
+function lpCatCount(it) { const p = lpCatProd(it), g = new Set([...(it.versions || []), ...(it.reels || [])].map(x => x.gcs)); return p.images.concat(p.videos).filter(x => g.has(x.gcs)).length; }
+async function lpCatPick(id, kind, n, on, main) {
+  lpCatBusy = id + kind + n; lpRender();
+  try { lpCat = await lpCall('/catalog/pick', {item_id: id, kind, n, on, main: !!main}); } catch (e) { alert(e.message); }
+  lpCatBusy = ''; lpRender();
+}
+function lpCatSection(it) {
+  if (!lpCat) { lpLoadCatalog(); return '<div class="lp-hint">Loading…</div>'; }
+  if (lpCat.error) return `<div class="lp-msg err">${lpEsc(lpCat.error)}</div>`;
+  const p = lpCatProd(it), inImg = new Map(p.images.map(x => [x.gcs, x])), inVid = new Set(p.videos.map(x => x.gcs));
+  const tile = (v) => { const x = inImg.get(v.gcs), on = !!x, main = x && x.main, busy = lpCatBusy === it.id + 'image' + v.n;
+    return `<div class="lp-pick${on ? ' on' : ''}" style="cursor:default"><img src="${lpEsc(v.url)}" alt="">${main ? '<i>★</i>' : ''}<small>v${v.n}${v.model_name ? ' · ' + lpEsc(v.model_name) : ''}</small>
+      <button class="lp-mini" ${busy ? 'disabled' : ''} onclick="lpCatPick('${it.id}','image',${v.n},${!on})">${on ? '✓ In catalog — remove' : '＋ Add to catalog'}</button>
+      ${on ? `<button class="lp-mini" onclick="lpCatPick('${it.id}','image',${v.n},true,${!main})">${main ? '★ Main ad photo — undo' : '☆ Make main ad photo'}</button>` : ''}</div>`; };
+  const reel = (r) => { const on = inVid.has(r.gcs), busy = lpCatBusy === it.id + 'reel' + r.n;
+    return `<div class="lp-copy"><video class="lp-video sm" src="${lpEsc(r.url)}" controls playsinline preload="metadata"></video><small>Reel ${r.n} · ${r.type === 'motion' ? 'motion' : 'slideshow'} · ${lpEsc(r.seconds)}s</small>
+      <button class="lp-mini" ${busy ? 'disabled' : ''} onclick="lpCatPick('${it.id}','reel',${r.n},${!on})">${on ? '✓ In catalog — remove' : '＋ Add reel to catalog'}</button></div>`; };
+  return `<div class="lp-hint">Choose which of these go to Meta for <b>${lpEsc(lpShort((it.product || {}).title))}</b> — they show up in your catalog ads (Advantage+ catalog / Instagram shop). Nothing on your Shopify store changes. “Main ad photo” replaces the first photo Meta shows for this product in ads and in your Facebook/Instagram shop; leave it off to keep your real product photo first.</div>
+    <div class="lp-pickgrid">${(it.versions || []).map(tile).join('')}</div>
+    ${(it.reels || []).length ? `<small>Reels</small>${it.reels.map(reel).join('')}` : ''}
+    <div class="lp-hint">${lpCat.last_fetch ? `Meta last picked up your choices ${lpAgo(lpCat.last_fetch)}.` : 'Meta hasn\'t fetched yet — see 🛍 Catalog for the one-time setup.'} Changes reach Meta at its next fetch.</div>`;
+}
+function lpCopyFeed() { const t = (lpCat || {}).feed_url; if (!t) return; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => alert('Link copied.')).catch(() => prompt('Copy this link:', t)); }
+function lpCatalogHtml() {
+  if (!lpCat) return '<div class="metrics-loading"><div class="metrics-spinner"></div>Loading…</div>';
+  if (lpCat.error) return `<div class="lp-msg err">${lpEsc(lpCat.error)}</div>`;
+  const c = lpCat;
+  let h = `<div class="lp-card"><div class="lp-step">🛍 Your photos &amp; reels in Meta's catalog</div>
+    <div class="lp-hint">Open any creative → <b>🛍 Meta catalog</b> and tick the photos and reels you want for that product. They are added to the product in your “Shopify Product Catalog” (catalog ${lpEsc(c.catalog_id)}) through a small add-on feed. Shopify keeps syncing everything else as today.</div>
+    ${c.last_fetch ? `<div class="lp-why">✅ Connected — Meta last fetched ${lpAgo(c.last_fetch)} (${c.last_fetch_rows || 0} product variants).</div>` :
+    `<div class="lp-qc check"><b>One-time setup (2 minutes):</b><br>1. Commerce Manager → <b>Shopify Product Catalog</b> → Catalog → <b>Data sources</b>.<br>2. <b>Supplementary feeds</b> → <b>Add supplementary feed</b> → <b>Scheduled feed</b>.<br>3. Paste the link below, schedule it <b>Hourly</b> (or Daily), and choose the Shopify data source as the feed to update.<br>4. Save. This page shows ✅ once Meta has fetched it.</div>`}
+    <div class="lp-copy"><small>Feed link (private — anyone with it can see the picked images)</small><input readonly value="${lpEsc(c.feed_url)}" onclick="this.select()"></div>
+    <div class="lp-actions"><button class="lp-btn" onclick="lpCopyFeed()">📋 Copy link</button><button class="lp-btn" onclick="lpCat=null;lpRender();lpLoadCatalog()">↻ Refresh</button></div></div>`;
+  const prods = c.products.filter(p => p.images.length || p.videos.length);
+  h += `<div class="lp-group">Products with your picks (${prods.length})</div>`;
+  if (!prods.length) return h + '<div class="lp-empty">Nothing picked yet.</div>';
+  return h + prods.map(p => `<div class="lp-card"><b>${lpEsc(lpShort(p.title))}</b>
+    <div class="lp-colstrip">${p.images.map(x => `<div><img src="${lpEsc(x.url)}" alt=""><small>${x.main ? '★ main' : 'photo'} <a href="#" onclick="lpCatPick('${x.item_id}','image',${x.n},false);return false">remove</a></small></div>`).join('')}
+    ${p.videos.map(x => `<div><video src="${lpEsc(x.url)}" muted playsinline preload="metadata" style="width:100%;border-radius:8px"></video><small>reel <a href="#" onclick="lpCatPick('${x.item_id}','reel',${x.n},false);return false">remove</a></small></div>`).join('')}</div></div>`).join('');
+}
+async function lpTrial(id, n) {
+  const caption = document.getElementById('lpTrCap-' + id).value.trim(), strategy = document.getElementById('lpTrStr-' + id).value;
+  if (caption.length < 5) { alert('Write a caption.'); return; }
+  if (!confirm('Post reel ' + n + ' as a trial reel? It goes live on Instagram now, shown only to non-followers.')) return;
+  lpBusy[id] = 'Posting the trial reel to Instagram… (1–3 min)'; lpRender();
+  try { lpPut(await lpCall(`/items/${id}/trial`, {reel: n, caption, strategy})); delete lpBusy[id]; lpGo('trials'); return; }
+  catch (e) { alert(e.message); }
+  delete lpBusy[id]; lpRender();
+}
+async function lpLoadTrials() {
+  try { const j = await lpCall('/trials'); lpTrials = j.trials || []; lpTrialUsual = j.usual; } catch (e) { lpTrials = {error: e.message}; }
+  if (lpView === 'trials') lpRender();
+}
+function lpTrialsHtml() {
+  let h = `<div class="lp-hint" style="margin:2px 2px 10px">A trial reel is shown only to people who <b>don't</b> follow Ekisha, so you can test reels for free before paying for them. Post one from any reel (🎬 Reels &amp; posts → open a creative → Reel). After ~2 days, make the strong ones paid ads. To put a “I'll decide” trial on your profile, open it in the Instagram app and tap <i>Share to profile</i> (Meta doesn't allow apps to do that step).</div>`;
+  if (lpTrials === null) return h + '<div class="metrics-loading"><div class="metrics-spinner"></div>Loading trial stats…</div>';
+  if (lpTrials.error) return h + `<div class="lp-msg err">${lpEsc(lpTrials.error)}</div>`;
+  const u = lpTrialUsual;
+  h += `<div class="lp-group">Trial reels <button class="lp-mini" onclick="lpTrials=null;lpRender();lpLoadTrials()">↻ Refresh</button></div>`;
+  if (u) h += `<div class="lp-hint" style="margin:0 2px 8px">Your usual reel (last ${u.reels}): ${Number(u.views || 0).toLocaleString('en-IN')} views · ${u.likes} likes · ${u.shares} shares · ${u.saved} saves</div>`;
+  if (!lpTrials.length) return h + '<div class="lp-empty">No trial reels yet.</div>';
+  const lab = {strong: '🔥 Make it an ad', ok: '👍 Average', weak: '💤 Weak', early: '⏳ Too early'};
+  return h + lpTrials.map(t => { const st = t.stats || {}, f = x => x == null ? '–' : Number(x).toLocaleString('en-IN');
+    return `<div class="lp-card"><div class="lp-top"><b>${lpEsc(lpShort(t.title))}</b><span class="lp-chip ${t.verdict === 'strong' ? 'approved' : t.verdict === 'weak' ? 'rejected' : 'review'}">${lab[t.verdict] || '…'}</span></div>
+      ${t.video ? `<video class="lp-video sm" src="${lpEsc(t.video)}" controls playsinline preload="metadata"></video>` : ''}
+      <div class="lp-hint">Reel ${t.reel} · posted ${lpAgo(t.at)} · ${t.strategy === 'SS_PERFORMANCE' ? 'Instagram shares it if it does well' : 'you decide'}</div>
+      <div class="lp-res-grid"><div><b>${f(st.views)}</b>views</div><div><b>${f(st.reach)}</b>reached</div><div><b>${f(st.likes)}</b>likes</div><div><b>${f((st.shares || 0) + (st.saved || 0))}</b>shares+saves</div></div>
+      <div class="lp-res-why">${lpEsc(t.reason || t.stats_error || '')}${st.ig_reels_avg_watch_time ? ` · avg watch ${(st.ig_reels_avg_watch_time / 1000).toFixed(1)}s` : ''}</div>
+      <div class="lp-actions">${t.permalink ? `<a class="lp-btn" style="text-align:center;text-decoration:none;color:inherit" href="${lpEsc(t.permalink)}" target="_blank" rel="noopener">Open in Instagram ↗</a>` : ''}
+      ${t.ad_made ? '<span class="lp-hint">✅ Ad made</span>' : `<button class="lp-btn ok" onclick="lpReelAd('${t.item_id}',${t.reel}).then(lpLoadTrials)">🧩 Make it a paused ad</button>`}</div></div>`; }).join('');
+}
 function lpRTypeChange(id) {
   const motion = document.getElementById('lpRType-' + id).value === 'motion';
   document.getElementById('lpMus-' + id).parentElement.style.display = motion ? '' : 'none';
@@ -865,14 +1011,20 @@ function lpFacePicker(it) {
   return `<div class="lp-faces"><small>Face${lpModels.length ? '' : ' — no saved faces yet, so each image gets a new random face'}</small><div class="lp-facerow">${chip('auto', 'Auto', '')}${lpModels.map(m => chip(m.id, m.name, m.url)).join('')}${chip('none', 'Any', '')}${add}</div></div>`;
 }
 let lpEthSel = 'indian';
+function lpFaceBadge(m) {
+  if (m.twin) return `<small class="lp-warn">⚠️ Same person as ${lpEsc(m.twin.name)} (face check ${m.twin.score}) — remove one</small>`;
+  if (m.measured) return `<small class="lp-okc">✓ Different from all your faces${m.check && m.check.closest ? ` · closest: ${lpEsc(m.check.closest)} (${m.check.match})` : ''}</small>`;
+  return m.source === 'upload' ? '' : `<small class="lp-hint">No face found to measure</small>`;
+}
 function lpModelsRender() {
   const el = document.getElementById('lpModels'); if (!el) return;
   el.innerHTML = `<div class="lp-form"><div class="lp-group" style="margin:0">👩 Model faces</div>
     <div class="lp-hint">“Auto” rotates through these so the same face isn't repeated. These are fictional AI faces unless you upload your own.</div>
-    <div class="lp-facerow">${lpModels.map(m => `<div class="lp-face"><img src="${lpEsc(m.url)}" alt=""><small>${lpEsc(m.name)} · used ${m.used || 0}</small><small style="color:var(--muted)">${lpEsc(m.description)}${m.build ? ' · ' + lpEsc(m.build) : ''}</small>${m.check && m.check.similar != null ? `<small class="${m.check.similar > 4 ? 'lp-warn' : 'lp-okc'}">${m.check.similar > 4 ? '⚠️ looks like ' + lpEsc(m.check.closest || 'another face') : '✓ distinct'} · matches brief ${m.check.follows}/10</small>` : ''}<button class="lp-mini" onclick="lpDerive('${m.id}','restyle')">✨ New look</button><button class="lp-mini" onclick="lpDerive('${m.id}','inspired')">👯 Similar new face</button><button class="lp-mini" onclick="lpRetireModel('${m.id}','${lpEsc(m.name)}')">Remove</button></div>`).join('') || '<div class="lp-hint">No faces yet.</div>'}</div>
+    <div class="lp-facerow">${lpModels.map(m => `<div class="lp-face"><img src="${lpEsc(m.url)}" alt=""><small>${lpEsc(m.name)} · used ${m.used || 0}</small><small style="color:var(--muted)">${lpEsc(m.description)}${m.build ? ' · ' + lpEsc(m.build) : ''}</small>${lpFaceBadge(m)}<button class="lp-mini" onclick="lpDerive('${m.id}','restyle')">✨ New look</button><button class="lp-mini" onclick="lpDerive('${m.id}','inspired')">👯 New face, same vibe</button><button class="lp-mini" onclick="lpRetireModel('${m.id}','${lpEsc(m.name)}')">Remove</button></div>`).join('') || '<div class="lp-hint">No faces yet.</div>'}</div>
     <div class="lp-reelopts" style="margin-top:6px"><small>Look of new faces</small><select id="lpEth" onchange="lpEthSel=this.value">${Object.entries(LP_ETH).map(([k, n]) => `<option value="${k}"${k === lpEthSel ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
     <div class="lp-actions" style="margin-top:4px"><button class="lp-btn primary" onclick="lpMakeVaried(4)">🎲 Make 4 different faces</button><button class="lp-btn" onclick="lpAudit()">🔍 Find lookalikes</button></div>
-    <div class="lp-hint">Every face is an attractive woman aged 21–28 in the look you pick. Each gets a different face shape, hairstyle, eyes and one distinctive detail, and is checked so she doesn't look like the faces you already have.</div>
+    <div class="lp-hint">Every face is an attractive woman aged 21–28 in the look you pick. Each new face is made 4 times; a face-recognition check measures each one against <b>all</b> your saved faces and keeps the most different. If every try is the same person as a saved face, nothing is saved.</div>
+    ${lpModels.some(m => m.twin) ? `<div class="lp-qc fail">⚠️ ${lpModels.filter(m => m.twin).length} of your faces are the same person as another saved face (marked below). Remove one of each pair, or “Auto” will keep showing the same woman.</div>` : ''}
     ${lpModelBusy ? `<div class="lp-busy"><span class="metrics-spinner" style="display:inline-block;vertical-align:middle;margin-right:6px"></span>${lpEsc(lpModelBusy)}</div>` : ''}
     ${lpStarters.length ? `<small>Starter faces (tap to create, ~20s each)</small><div class="lp-reelopts" style="margin-top:0">${lpStarters.map((st, i) => `<button class="lp-btn" onclick="lpMakeStarter(${i})">+ ${lpEsc(st.name)}${st.ethnicity ? " · " + lpEsc(LP_ETH[st.ethnicity] || st.ethnicity) : ""}</button>`).join('')}</div>` : ''}
     <small>New face</small><input id="lpMName" placeholder="Name, e.g. Isha"><input id="lpMDesc" placeholder="Hair, eyes, face — e.g. 24, wavy chestnut hair, green eyes, dimples (always kept in her 20s)"><input id="lpMBuild" placeholder="Build (optional), e.g. petite / average / curvy, plus-size">
@@ -910,22 +1062,22 @@ function lpDerive(id, mode) {
     change = prompt(`New look for ${m.name} — same woman, what should change? (e.g. hair in a low bun, small bindi, wavy open hair)`, '');
     if (!change) return;
   } else {
-    change = prompt(`New woman with ${m.name}'s vibe. Anything to change? (optional, e.g. a little older)`, '');
+    change = prompt(`A NEW woman with ${m.name}'s styling and vibe (her face will be measured to make sure it's a different person). Anything to add? (optional)`, '');
     if (change === null) return;
   }
-  lpModelCall(`/models/${id}/derive`, {mode, change}, mode === 'restyle' ? `Making a new look for ${m.name}…` : `Creating a new face like ${m.name}…`);
+  lpModelCall(`/models/${id}/derive`, {mode, change}, mode === 'restyle' ? `Making a new look for ${m.name}…` : `Creating a new woman with ${m.name}'s vibe (4 tries, keeping the most different)…`);
 }
 async function lpAudit() {
   lpModelBusy = 'Comparing all your faces…'; lpModelsRender();
   try {
     const j = await lpCall('/models/audit', {});
-    alert(j.pairs.length ? 'These look alike — consider removing one of each:\n\n' + j.pairs.map(p => `• ${p.a} & ${p.b} (${p.similarity}/10): ${p.why}`).join('\n') : `All ${j.checked || ''} faces look clearly different.`);
+    alert(j.pairs.length ? 'Same person — remove one of each pair:\n\n' + j.pairs.map(p => `• ${p.a} & ${p.b} (face check ${p.score}; same person from ${j.same_person_at})`).join('\n') : `All ${j.checked || ''} faces are different people.`);
   } catch (e) { alert(e.message); }
   lpModelBusy = ''; lpModelsRender();
 }
 async function lpMakeVaried(n) {
   for (let i = 0; i < n; i++) {
-    lpModelBusy = `Creating ${LP_ETH[lpEthSel]} face ${i + 1} of ${n} — each one is checked against your other faces and redone if it looks alike (up to ~1 min each)…`; lpModelsRender();
+    lpModelBusy = `Creating ${LP_ETH[lpEthSel]} face ${i + 1} of ${n} — 4 tries each, measured against all your faces (about 1–2 min each)…`; lpModelsRender();
     try { await lpCall('/models/varied', {count: 1, ethnicity: lpEthSel}); await lpLoadModels(); } catch (e) { alert(e.message); break; }
   }
   lpModelBusy = ''; lpModelsRender();
@@ -978,7 +1130,7 @@ function lpGroups() {
     live: lpItems.filter(i => i.ad && ['approved', 'promoted', 'stopped'].includes(i.status)),
   };
 }
-function lpGo(view) { lpView = view; lpDetailId = null; lpColId = null; lpPick = null; lpRender(); window.scrollTo(0, 0); if (view === 'content') lpLoadCols(); }
+function lpGo(view) { lpView = view; lpDetailId = null; lpColId = null; lpPick = null; lpRender(); window.scrollTo(0, 0); if (view === 'content') lpLoadCols(); if (view === 'live') lpLoadGuard(); if (view === 'trials') lpLoadTrials(); if (view === 'catalog') lpLoadCatalog(); }
 // ── multi-product carousels ──
 let lpCols = [], lpPick = null, lpColId = null, lpColBusy = '';
 async function lpLoadCols() { try { lpCols = (await lpCall('/collections')).collections || []; lpRender(); } catch (e) {} }
@@ -1027,6 +1179,7 @@ function lpColDetail() {
   h += lpSec('ad', '🧩 Carousel ad', `<div class="lp-hint">A separate paused ad in Test – Loop: one card per product (its image, name, price) linking to its own product page. It appears in Live tests with its own verdict.</div>
       ${(c.ads || []).length ? `<div class="lp-why">✅ Carousel ad created — see Live tests.</div>` : ''}
       <div class="lp-actions"><button class="lp-btn ok" onclick="lpColAd()">🧩 ${(c.ads || []).length ? 'Make another' : 'Make carousel ad (paused)'}</button></div>`);
+  if (!(c.ig_posts || []).length) h += `<div class="lp-actions" style="margin-top:10px"><button class="lp-btn" style="color:var(--red)" onclick="lpColDelete()">🗑 Delete ${(c.scheduled || {}).status === 'scheduled' ? 'and cancel the scheduled post' : 'draft'}</button></div>`;
   return h + '</div>';
 }
 function lpColPost() {
@@ -1034,6 +1187,11 @@ function lpColPost() {
   const body = {caption}; if (later) { if (!tv) { alert('Pick a date and time.'); return; } body.scheduled_time = lpWithOffset(tv); }
   if (!confirm(later ? 'Schedule this carousel on the Ekisha Instagram?' : 'Post this carousel publicly on the Ekisha Instagram now?')) return;
   lpColRun(later ? 'Scheduling…' : 'Posting the carousel to Instagram…', async () => lpColPut(await lpCall(`/collections/${lpColId}/post`, body)));
+}
+function lpColDelete() {
+  const c = lpCols.find(x => x.id === lpColId) || {};
+  if (!confirm(`Delete “${c.title || 'this carousel'}”?${(c.scheduled || {}).status === 'scheduled' ? ' Its scheduled post will be cancelled.' : ''}${(c.ads || []).length ? ' The carousel ad made from it stays in Live tests.' : ''}`)) return;
+  lpColRun('Deleting…', async () => { await lpCall(`/collections/${lpColId}/delete`, {}); lpCols = lpCols.filter(x => x.id !== lpColId); lpColId = null; });
 }
 function lpColUnsched() { if (confirm('Cancel the scheduled carousel?')) lpColRun('Cancelling…', async () => lpColPut(await lpCall(`/collections/${lpColId}/unschedule`, {}))); }
 function lpColAd() {
@@ -1044,7 +1202,7 @@ function lpOpen(id, section) { lpDetailId = id; lpDetailOpen = section || 'image
 function lpNavRender(g) {
   const b = (k, label, n) => `<button class="${lpView === k && !lpDetailId ? 'on' : ''}" onclick="lpGo('${k}')">${label}${n ? ` <i>${n}</i>` : ''}</button>`;
   document.getElementById('lpNav').innerHTML = b('new', '✨ New round') + b('review', '🎨 Review', g.review.length) +
-    b('content', '🎬 Reels & posts', 0) + b('live', '📈 Live tests', g.live.filter(i => i.status === 'approved').length) + b('faces', '👩 Faces', 0);
+    b('content', '🎬 Reels & posts', 0) + b('trials', '🧪 Trials', 0) + b('catalog', '🛍 Catalog', 0) + b('live', '📈 Live tests', g.live.filter(i => i.status === 'approved').length) + b('faces', '👩 Faces', 0);
 }
 function lpRow(it, section) {
   const b = it.brief || {}, r = it.results || {}, v = (it.versions || []).slice(-1)[0] || {};
@@ -1107,7 +1265,7 @@ function lpAdSection(it) {
   } else if (it.status === 'promoted') {
     const pm = (it.promotions || []).slice(-1)[0] || {};
     h += `<div class="lp-why">🚀 Copied to the main campaign as ad ${lpEsc(pm.ad_id)}${pm.turned_on ? ' (on)' : ' (paused)'}.</div>`;
-  } else if (it.status === 'stopped') h += `<div class="lp-why">⏸ Paused.</div>`;
+  } else if (it.status === 'stopped') h += `<div class="lp-why">⏸ ${it.auto_stop ? `Auto-stopped ${lpAgo(it.auto_stop.at)}: ${lpEsc(it.auto_stop.reason)}.` : 'Paused.'}</div>`;
   return h;
 }
 function lpDetail(it) {
@@ -1123,6 +1281,7 @@ function lpDetail(it) {
     h += lpSec('reel', `🎬 Reel${(it.reels || []).length ? ` (${it.reels.length})` : ''}`, lpReelBlock(it));
     h += lpSec('ig', `📱 Instagram${(it.ig_posts || []).length ? ` (${it.ig_posts.length})` : ''}`, lpIgBlock(it));
   }
+  if (!it.kind && hasImg && !busy) h += lpSec('cat', `🛍 Meta catalog${lpCatCount(it) ? ` (${lpCatCount(it)})` : ''}`, lpCatSection(it));
   if (it.ad) h += lpSec('ad', '📈 Ad & results', lpAdSection(it));
   return h + '</div>';
 }
@@ -1140,12 +1299,14 @@ function lpRender() {
     return;
   }
   if (lpView === 'new' || lpView === 'faces') { list.innerHTML = ''; if (lpView === 'faces') { lpModelsOpen = true; lpModelsRender(); } return; }
+  if (lpView === 'trials') { list.innerHTML = lpTrialsHtml(); return; }
+  if (lpView === 'catalog') { list.innerHTML = lpCatalogHtml(); return; }
   const empty = {review: 'Nothing to review. Start a <a href="#" onclick="lpGo(\'new\');return false">new round</a>.',
                  content: 'Approve or review an image first — then make reels and Instagram posts from it here.',
                  live: 'No test ads yet. Approve a creative to create a paused ad in Test – Loop.'}[lpView];
   let rows = g[lpView] || [];
   let h = '';
-  if (lpView === 'live') h += `<div class="lp-group">Test ads <button class="lp-mini" onclick="lpLoadResults()">↻ Refresh results</button></div>`;
+  if (lpView === 'live') h += `<div class="lp-group">Alerts</div>${lpGuardBox()}<div class="lp-group">Test ads <button class="lp-mini" onclick="lpLoadResults()">↻ Refresh results</button></div>`;
   if (lpView === 'content') {
     if (lpColId) { list.innerHTML = lpColDetail(); return; }
     if (lpPick) { list.innerHTML = lpPicker(rows); return; }
@@ -2112,7 +2273,8 @@ async function ovInit(force) {
   const runs = ovJson(CI_URL + '/api/runs').then(x => { d.runs = x.jobs || {}; }).catch(() => {});
   const studio = ovJson(STUDIO_URL + '/queue').then(x => { d.studio = x.items || []; }).catch(e => { d.errors.studio = e.message; });
   const loop = ovJson(STUDIO_URL + '/loop/items').then(x => { d.loop = x.items || []; }).catch(() => {});
-  await Promise.all([camps, orders, intel, runs, studio, loop]);
+  const guard = ovJson(STUDIO_URL + '/loop/guard').then(x => { d.guard = x; }).catch(() => {});
+  await Promise.all([camps, orders, intel, runs, studio, loop, guard]);
   ovData = d; ovAt = Date.now(); ovBusy = false;
   ovRender();
 }
@@ -2145,6 +2307,11 @@ function ovAttention() {
   if (d.orders) {
     const od = (d.orders.pending || []).filter(p => p.type === 'cod' && p.age_hours > COD_TIMEOUT_HOURS);
     if (od.length) out.push(['warn', `${od.length} COD order${od.length > 1 ? 's' : ''} waiting more than ${COD_TIMEOUT_HOURS}h to be confirmed.`]);
+  }
+  if (d.guard) {
+    (d.guard.warnings || []).forEach(w => out.push(['bad', `${ovEsc(w.text)} <a href="#" onclick="showMainTab('loop');lpGo('live');return false">Open ↗</a>`]));
+    (d.guard.stops || []).filter(x => Date.now() - new Date(x.at) < 864e5).forEach(x => out.push(['info', `⏸ Test ad <b>${ovEsc(x.name)}</b> was auto-stopped: ${ovEsc(x.reason)}.`]));
+    (d.guard.log || []).filter(x => Date.now() - new Date(x.at) < 864e5 && /stopped running/.test(x.text)).forEach(x => out.push(['info', ovEsc(x.text)]));
   }
   if (d.loop) {
     const wait = d.loop.filter(i => i.status === 'brief' || i.status === 'review').length;
