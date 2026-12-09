@@ -1028,6 +1028,17 @@ function lpFacePicker(it) {
   return `<div class="lp-faces"><small>Face${lpModels.length ? '' : ' — no saved faces yet, so each image gets a new random face'}</small><div class="lp-facerow">${chip('auto', 'Auto', '')}${lpModels.map(m => chip(m.id, m.name, m.url)).join('')}${chip('none', 'Any', '')}${add}</div></div>`;
 }
 let lpEthSel = 'indian';
+async function lpDedupe() {
+  try {
+    const plan = await lpCall('/models/dedupe', {dry: true});
+    if (!plan.groups.length) { alert('No lookalikes found.'); return; }
+    const txt = plan.groups.map(g => `Keep ${g.keep} — remove ${g.retire.join(', ')}`).join('\n');
+    if (!confirm(`These are the same woman. Keep one of each (the one used most), remove the others?\n\n${txt}\n\nRemoved faces are hidden, not deleted.`)) return;
+    const j = await lpCall('/models/dedupe', {dry: false});
+    alert(`Removed ${j.retired} lookalike faces.`);
+    await lpLoadModels();
+  } catch (e) { alert(e.message); }
+}
 function lpFaceBadge(m) {
   if (m.twin) return `<small class="lp-warn">⚠️ Same person as ${lpEsc(m.twin.name)} (face check ${m.twin.score}) — remove one</small>`;
   if (m.measured) return `<small class="lp-okc">✓ Different from all your faces${m.check && m.check.closest ? ` · closest: ${lpEsc(m.check.closest)} (${m.check.match})` : ''}</small>`;
@@ -1041,7 +1052,7 @@ function lpModelsRender() {
     <div class="lp-reelopts" style="margin-top:6px"><small>Look of new faces</small><select id="lpEth" onchange="lpEthSel=this.value">${Object.entries(LP_ETH).map(([k, n]) => `<option value="${k}"${k === lpEthSel ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
     <div class="lp-actions" style="margin-top:4px"><button class="lp-btn primary" onclick="lpMakeVaried(4)">🎲 Make 4 different faces</button><button class="lp-btn" onclick="lpAudit()">🔍 Find lookalikes</button></div>
     <div class="lp-hint">Every face is an attractive woman aged 21–28 in the look you pick. Each new face is made 4 times; a face-recognition check measures each one against <b>all</b> your saved faces and keeps the most different. If every try is the same person as a saved face, nothing is saved.</div>
-    ${lpModels.some(m => m.twin) ? `<div class="lp-qc fail">⚠️ ${lpModels.filter(m => m.twin).length} of your faces are the same person as another saved face (marked below). Remove one of each pair, or “Auto” will keep showing the same woman.</div>` : ''}
+    ${lpModels.some(m => m.twin) ? `<div class="lp-qc fail">⚠️ ${lpModels.filter(m => m.twin).length} of your faces are the same person as another saved face (marked below). New faces have to differ from all of them, so this also makes creating new faces fail.<br><button class="lp-mini" onclick="lpDedupe()">🧹 Keep one of each and remove the rest</button></div>` : ''}
     ${lpModelBusy ? `<div class="lp-busy"><span class="metrics-spinner" style="display:inline-block;vertical-align:middle;margin-right:6px"></span>${lpEsc(lpModelBusy)}</div>` : ''}
     ${lpStarters.length ? `<small>Starter faces (tap to create, ~20s each)</small><div class="lp-reelopts" style="margin-top:0">${lpStarters.map((st, i) => `<button class="lp-btn" onclick="lpMakeStarter(${i})">+ ${lpEsc(st.name)}${st.ethnicity ? " · " + lpEsc(LP_ETH[st.ethnicity] || st.ethnicity) : ""}</button>`).join('')}</div>` : ''}
     <small>New face</small><input id="lpMName" placeholder="Name, e.g. Isha"><input id="lpMDesc" placeholder="Hair, eyes, face — e.g. 24, wavy chestnut hair, green eyes, dimples (always kept in her 20s)"><input id="lpMBuild" placeholder="Build (optional), e.g. petite / average / curvy, plus-size">
