@@ -802,7 +802,7 @@ function lpCatProd(it) { return ((lpCat || {}).products || []).find(p => p.handl
 function lpCatCount(it) { const p = lpCatProd(it), g = new Set([...(it.versions || []), ...(it.reels || [])].map(x => x.gcs)); return p.images.concat(p.videos).filter(x => g.has(x.gcs)).length; }
 async function lpCatPick(id, kind, n, on, main) {
   lpCatBusy = id + kind + n; lpRender();
-  try { lpCat = await lpCall('/catalog/pick', {item_id: id, kind, n, on, main: !!main}); } catch (e) { alert(e.message); }
+  try { lpCat = await lpCall('/catalog/pick', {item_id: id, kind, n, on, main: !!main}); if (lpCat.push_error) alert('Saved, but Meta refused it: ' + lpCat.push_error + '\n\nOpen 🛍 Catalog → Check connection.'); } catch (e) { alert(e.message); }
   lpCatBusy = ''; lpRender();
 }
 function lpCatSection(it) {
@@ -819,19 +819,36 @@ function lpCatSection(it) {
   return `<div class="lp-hint">Choose which of these go to Meta for <b>${lpEsc(lpShort((it.product || {}).title))}</b> — they show up in your catalog ads (Advantage+ catalog / Instagram shop). Nothing on your Shopify store changes. “Main ad photo” replaces the first photo Meta shows for this product in ads and in your Facebook/Instagram shop; leave it off to keep your real product photo first.</div>
     <div class="lp-pickgrid">${(it.versions || []).map(tile).join('')}</div>
     ${(it.reels || []).length ? `<small>Reels</small>${it.reels.map(reel).join('')}` : ''}
-    <div class="lp-hint">${lpCat.last_fetch ? `Meta last picked up your choices ${lpAgo(lpCat.last_fetch)}.` : 'Meta hasn\'t fetched yet — see 🛍 Catalog for the one-time setup.'} Changes reach Meta at its next fetch.</div>`;
+    <div class="lp-hint">${lpCat.mode === 'api' ? (lpCat.last_push_error ? `⚠️ Meta refused the last update: ${lpEsc(lpCat.last_push_error)} — see 🛍 Catalog.` : lpCat.last_push ? `Sent to Meta ${lpAgo(lpCat.last_push)}. Meta takes a few minutes to show it.` : 'Each tick is sent to Meta straight away.') : (lpCat.last_fetch ? `Meta last picked up your choices ${lpAgo(lpCat.last_fetch)}.` : 'Meta hasn\'t fetched yet — see 🛍 Catalog.')}</div>`;
 }
+let lpCatChk = null, lpCatChkBusy = false;
+async function lpCatCheck() { lpCatChkBusy = true; lpRender(); try { lpCatChk = await lpCall('/catalog/check'); } catch (e) { lpCatChk = {error: e.message}; } lpCatChkBusy = false; lpRender(); }
+async function lpCatPushAll() { try { const j = await lpCall('/catalog/push', {}); alert(`Sent ${j.sent} product variants to Meta.`); lpCat = null; await lpLoadCatalog(); } catch (e) { alert(e.message); } }
 function lpCopyFeed() { const t = (lpCat || {}).feed_url; if (!t) return; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => alert('Link copied.')).catch(() => prompt('Copy this link:', t)); }
 function lpCatalogHtml() {
   if (!lpCat) return '<div class="metrics-loading"><div class="metrics-spinner"></div>Loading…</div>';
   if (lpCat.error) return `<div class="lp-msg err">${lpEsc(lpCat.error)}</div>`;
-  const c = lpCat;
+  const c = lpCat, k = lpCatChk;
   let h = `<div class="lp-card"><div class="lp-step">🛍 Your photos &amp; reels in Meta's catalog</div>
-    <div class="lp-hint">Open any creative → <b>🛍 Meta catalog</b> and tick the photos and reels you want for that product. They are added to the product in your “Shopify Product Catalog” (catalog ${lpEsc(c.catalog_id)}) through a small add-on feed. Shopify keeps syncing everything else as today.</div>
-    ${c.last_fetch ? `<div class="lp-why">✅ Connected — Meta last fetched ${lpAgo(c.last_fetch)} (${c.last_fetch_rows || 0} product variants).</div>` :
-    `<div class="lp-qc check"><b>One-time setup (2 minutes):</b><br>1. Commerce Manager → <b>Shopify Product Catalog</b> → Catalog → <b>Data sources</b>.<br>2. <b>Supplementary feeds</b> → <b>Add supplementary feed</b> → <b>Scheduled feed</b>.<br>3. Paste the link below, schedule it <b>Hourly</b> (or Daily), and choose the Shopify data source as the feed to update.<br>4. Save. This page shows ✅ once Meta has fetched it.</div>`}
-    <div class="lp-copy"><small>Feed link (private — anyone with it can see the picked images)</small><input readonly value="${lpEsc(c.feed_url)}" onclick="this.select()"></div>
-    <div class="lp-actions"><button class="lp-btn" onclick="lpCopyFeed()">📋 Copy link</button><button class="lp-btn" onclick="lpCat=null;lpRender();lpLoadCatalog()">↻ Refresh</button></div></div>`;
+    <div class="lp-hint">Open any creative → <b>🛍 Meta catalog</b> and tick the photos and reels you want for that product. Each tick is sent straight to the product in your “Shopify Product Catalog” (Studio can only update products there, never add or delete any). Your Shopify store doesn't change.</div>
+    ${c.last_push_error ? `<div class="lp-qc fail">⚠️ Meta refused the last update: ${lpEsc(c.last_push_error)}</div>` : c.last_push ? `<div class="lp-why">✅ Last sent to Meta ${lpAgo(c.last_push)} (${c.last_push_rows} product variants).</div>` : ''}
+    <div class="lp-actions"><button class="lp-btn" ${lpCatChkBusy ? 'disabled' : ''} onclick="lpCatCheck()">${lpCatChkBusy ? 'Checking…' : '🔌 Check connection'}</button><button class="lp-btn" onclick="lpCatPushAll()">⤴ Send all picks again</button></div>
+    ${k ? (k.error ? `<div class="lp-msg err">${lpEsc(k.error)}</div>` : `<div class="lp-qc ${k.ok && !(k.last_push_errors || []).length ? 'pass' : 'check'}">
+      ${k.catalog ? `✓ Catalog found: ${lpEsc(k.catalog.name)} (${k.catalog.products || '?'} products)` : `✗ Studio can't open the catalog: ${lpEsc(k.catalog_error || '')}`}<br>
+      ${k.catalog_management === true ? '✓ Studio is allowed to update catalogs' : k.catalog_management === false ? '✗ Studio\'s Meta token is missing the <b>catalog_management</b> permission — see below' : 'Permission check unavailable'}
+      ${(k.last_push_errors || []).length ? `<br>Meta's notes on the last update: ${k.last_push_errors.map(lpEsc).join('; ')}` : k.last_push_done === false ? '<br>Meta is still processing the last update.' : ''}</div>`) : ''}
+    <details class="lp-sec"><summary>⚙️ One-time: make Meta use your picks first</summary><div class="lp-hint">
+      Meta now keeps Shopify and Studio as two sources and you choose which wins per field:<br>
+      1. Tick one photo in any creative (so Studio shows up as a source).<br>
+      2. Commerce Manager → Shopify Product Catalog → <b>Data sources</b> → <b>Configure</b>.<br>
+      3. In <b>Default configuration</b>, for <b>Image</b>: change “Meta chooses a source per product” to <b>Custom order</b> and drag the new source (the API one, named after your Meta app) <b>above Shopify</b>.<br>
+      4. Click <b>Show more attributes</b> and do the same for <b>Additional image link</b> and <b>Video</b>.<br>
+      5. Leave Title, Description, Price etc. on Shopify. Click <b>Save</b>.<br>
+      Products you haven't picked for are unaffected — Studio only sends rows for products you ticked.</div></details>
+    <details class="lp-sec"><summary>🔑 If the check says the permission is missing</summary><div class="lp-hint">
+      Business Settings → <b>System users</b> → the user whose token Studio uses → <b>Assign assets</b> → Catalogs → <b>Shopify Product Catalog</b> with <b>Manage catalog</b>. Then <b>Generate new token</b> for the same app, tick <b>catalog_management</b> along with the permissions it already has, and send me a note — I'll give you the one command to update Studio's token.</div></details>
+    <details class="lp-sec"><summary>Feed link (alternative to direct sending)</summary><div class="lp-copy"><input readonly value="${lpEsc(c.feed_url)}" onclick="this.select()"></div><div class="lp-actions"><button class="lp-btn" onclick="lpCopyFeed()">📋 Copy link</button></div></details>
+    <div class="lp-actions"><button class="lp-btn" onclick="lpCat=null;lpRender();lpLoadCatalog()">↻ Refresh</button></div></div>`;
   const prods = c.products.filter(p => p.images.length || p.videos.length);
   h += `<div class="lp-group">Products with your picks (${prods.length})</div>`;
   if (!prods.length) return h + '<div class="lp-empty">Nothing picked yet.</div>';
