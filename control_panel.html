@@ -1028,6 +1028,21 @@ function lpFacePicker(it) {
   return `<div class="lp-faces"><small>Face${lpModels.length ? '' : ' — no saved faces yet, so each image gets a new random face'}</small><div class="lp-facerow">${chip('auto', 'Auto', '')}${lpModels.map(m => chip(m.id, m.name, m.url)).join('')}${chip('none', 'Any', '')}${add}</div></div>`;
 }
 let lpEthSel = 'indian';
+let lpPending = null;
+async function lpTwinOk(id) {
+  try { await lpCall(`/models/${id}/twin-ok`, {}); await lpLoadModels(); } catch (e) { alert(e.message); }
+}
+// a failed attempt hands back its closest try so YOU decide
+async function lpFacePending(e) {
+  const m = /\[pending:([0-9a-f]{10})\]/.exec(e.message || '');
+  if (!m) return false;
+  try { const p = await lpCall('/models/pending/' + m[1]); lpPending = {...p, msg: e.message.replace(m[0], '').trim()}; lpModelsRender(); return true; }
+  catch (x) { return false; }
+}
+async function lpKeepPending() {
+  const name = prompt('Name for this face (optional):', '') || '';
+  try { await lpCall(`/models/pending/${lpPending.id}/keep`, {name}); lpPending = null; await lpLoadModels(); } catch (e) { alert(e.message); }
+}
 async function lpDedupe() {
   try {
     const plan = await lpCall('/models/dedupe', {dry: true});
@@ -1040,7 +1055,8 @@ async function lpDedupe() {
   } catch (e) { alert(e.message); }
 }
 function lpFaceBadge(m) {
-  if (m.twin) return `<small class="lp-warn">⚠️ Same person as ${lpEsc(m.twin.name)} (face check ${m.twin.score}) — remove one</small>`;
+  if (m.twin) return `<small class="lp-warn">⚠️ Same person as ${lpEsc(m.twin.name)} (${m.twin.score})</small><button class="lp-mini" onclick="lpTwinOk('${m.id}')">✓ Keep both</button>`;
+  if (m.check && m.check.kept_by_you) return `<small class="lp-okc">✓ Kept by you</small>`;
   if (m.measured) return `<small class="lp-okc">✓ Different from all your faces${m.check && m.check.closest ? ` · closest: ${lpEsc(m.check.closest)} (${m.check.match})` : ''}</small>`;
   return m.source === 'upload' ? '' : `<small class="lp-hint">No face found to measure</small>`;
 }
@@ -1051,8 +1067,11 @@ function lpModelsRender() {
     <div class="lp-facerow">${lpModels.map(m => `<div class="lp-face"><img src="${lpEsc(m.url)}" alt=""><small>${lpEsc(m.name)} · used ${m.used || 0}</small><small style="color:var(--muted)">${lpEsc(m.description)}${m.build ? ' · ' + lpEsc(m.build) : ''}</small>${lpFaceBadge(m)}<button class="lp-mini" onclick="lpDerive('${m.id}','restyle')">✨ New look</button><button class="lp-mini" onclick="lpDerive('${m.id}','inspired')">👯 New face, same vibe</button><button class="lp-mini" onclick="lpRetireModel('${m.id}','${lpEsc(m.name)}')">Remove</button></div>`).join('') || '<div class="lp-hint">No faces yet.</div>'}</div>
     <div class="lp-reelopts" style="margin-top:6px"><small>Look of new faces</small><select id="lpEth" onchange="lpEthSel=this.value">${Object.entries(LP_ETH).map(([k, n]) => `<option value="${k}"${k === lpEthSel ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
     <div class="lp-actions" style="margin-top:4px"><button class="lp-btn primary" onclick="lpMakeVaried(4)">🎲 Make 4 different faces</button><button class="lp-btn" onclick="lpAudit()">🔍 Find lookalikes</button></div>
-    <div class="lp-hint">Every face is an attractive woman aged 21–28 in the look you pick. Each new face is made 4 times; a face-recognition check measures each one against <b>all</b> your saved faces and keeps the most different. If every try is the same person as a saved face, nothing is saved.</div>
-    ${lpModels.some(m => m.twin) ? `<div class="lp-qc fail">⚠️ ${lpModels.filter(m => m.twin).length} of your faces are the same person as another saved face (marked below). New faces have to differ from all of them, so this also makes creating new faces fail.<br><button class="lp-mini" onclick="lpDedupe()">🧹 Keep one of each and remove the rest</button></div>` : ''}
+    <div class="lp-hint">Every face is an attractive woman aged 21–28 in the look you pick. Studio keeps trying until a face-recognition check says she's a different woman from <b>all</b> your saved faces. If none passes within 4 minutes, you're shown the closest try and decide whether to keep it.</div>
+    ${lpModels.some(m => m.twin) ? `<div class="lp-qc fail">⚠️ ${lpModels.filter(m => m.twin).length} of your faces are the same person as another saved face (marked below). New faces have to differ from all of them, so this also makes creating new faces fail.<br>If you picked them on purpose, tap <b>✓ Keep both</b> on the face. Or: <button class="lp-mini" onclick="lpDedupe()">🧹 Keep one of each and remove the rest</button></div>` : ''}
+    ${lpPending ? `<div class="lp-card"><b>Closest try — not saved yet</b><div class="lp-hint">${lpEsc(lpPending.msg)}</div>
+      <img src="${lpEsc(lpPending.url)}" style="width:160px;border-radius:10px;display:block;margin:6px 0" alt="">
+      <div class="lp-actions"><button class="lp-btn ok" onclick="lpKeepPending()">✓ Keep this face</button><button class="lp-btn" onclick="lpPending=null;lpModelsRender()">✗ Discard</button></div></div>` : ''}
     ${lpModelBusy ? `<div class="lp-busy"><span class="metrics-spinner" style="display:inline-block;vertical-align:middle;margin-right:6px"></span>${lpEsc(lpModelBusy)}</div>` : ''}
     ${lpStarters.length ? `<small>Starter faces (tap to create, ~20s each)</small><div class="lp-reelopts" style="margin-top:0">${lpStarters.map((st, i) => `<button class="lp-btn" onclick="lpMakeStarter(${i})">+ ${lpEsc(st.name)}${st.ethnicity ? " · " + lpEsc(LP_ETH[st.ethnicity] || st.ethnicity) : ""}</button>`).join('')}</div>` : ''}
     <small>New face</small><input id="lpMName" placeholder="Name, e.g. Isha"><input id="lpMDesc" placeholder="Hair, eyes, face — e.g. 24, wavy chestnut hair, green eyes, dimples (always kept in her 20s)"><input id="lpMBuild" placeholder="Build (optional), e.g. petite / average / curvy, plus-size">
@@ -1066,7 +1085,7 @@ function lpModelsRender() {
 }
 async function lpModelCall(path, body, label) {
   lpModelBusy = label; lpModelsRender();
-  try { await lpCall(path, body); await lpLoadModels(); } catch (e) { alert(e.message); }
+  try { await lpCall(path, body); await lpLoadModels(); } catch (e) { if (!(await lpFacePending(e))) alert(e.message); }
   lpModelBusy = ''; lpModelsRender();
 }
 function lpMakeStarter(i) { const st = lpStarters[i]; lpModelCall('/models', st, `Creating ${st.name}…`); }
@@ -1105,8 +1124,8 @@ async function lpAudit() {
 }
 async function lpMakeVaried(n) {
   for (let i = 0; i < n; i++) {
-    lpModelBusy = `Creating ${LP_ETH[lpEthSel]} face ${i + 1} of ${n} — 4 tries each, measured against all your faces (about 1–2 min each)…`; lpModelsRender();
-    try { await lpCall('/models/varied', {count: 1, ethnicity: lpEthSel}); await lpLoadModels(); } catch (e) { alert(e.message); break; }
+    lpModelBusy = `Creating ${LP_ETH[lpEthSel]} face ${i + 1} of ${n} — one try at a time until one is a new woman (up to 4 min)…`; lpModelsRender();
+    try { await lpCall('/models/varied', {count: 1, ethnicity: lpEthSel}); await lpLoadModels(); } catch (e) { if (!(await lpFacePending(e))) alert(e.message); break; }
   }
   lpModelBusy = ''; lpModelsRender();
 }
@@ -1119,7 +1138,7 @@ function lpFromRef() {
     for (let i = 0; i < count; i++) {
       lpModelBusy = `Creating face ${i + 1} of ${count} from your reference (checked so it doesn't look like your other faces)…`; lpModelsRender();
       try { await lpCall('/models/from-reference', {image_base64: rd.result, name: name ? (count > 1 ? `${name} ${i + 1}` : name) : '', change: document.getElementById('lpRNote').value.trim(), count: 1, ethnicity: document.getElementById('lpREth').value}); await lpLoadModels(); }
-      catch (e) { alert(e.message); break; }
+      catch (e) { if (!(await lpFacePending(e))) alert(e.message); break; }
     }
     lpModelBusy = ''; lpModelsRender();
   };
