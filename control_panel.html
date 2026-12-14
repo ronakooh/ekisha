@@ -599,6 +599,8 @@ async function lpQuietRefresh() {
     if (lpView === 'content') await lpLoadCols();
     if (lpView === 'trials') await lpLoadTrials();
     if (lpView === 'catalog' || lpDetailId) { lpCat = null; await lpLoadCatalog(); }
+    if (lpView === 'comp' && typeof cpLoad === 'function') { cpBusy = ''; await cpLoad(); }
+    if (lpView === 'design' && typeof dsProj !== 'undefined' && dsProj) { dsBusy = ''; try { dsProj = await lpCall('/design/' + dsProj.id); } catch (e) {} }
     lpRender();
     lpItems.forEach(it => { const m = it.motion; if (m && !['done', 'failed'].includes(m.stage) && !lpMotionRunning[it.id]) lpMotionLoop(it.id); });
   } catch (e) {}
@@ -1028,7 +1030,14 @@ function lpFacePicker(it) {
   return `<div class="lp-faces"><small>Face${lpModels.length ? '' : ' — no saved faces yet, so each image gets a new random face'}</small><div class="lp-facerow">${chip('auto', 'Auto', '')}${lpModels.map(m => chip(m.id, m.name, m.url)).join('')}${chip('none', 'Any', '')}${add}</div></div>`;
 }
 let lpEthSel = 'indian';
-let lpPending = null;
+let lpPending = null, lpModelMsg = '', lpNewFace = '';
+function lpShowNew(before) {
+  const fresh = lpModels.filter(m => !before.has(m.id));
+  if (fresh.length) { lpNewFace = fresh[fresh.length - 1].id; lpModelMsg = `✓ Created ${fresh.map(m => m.name).join(', ')} — shown first below.`; }
+  else lpModelMsg = '';
+  lpModelsRender();
+  const row = document.querySelector('#lpModels .lp-facerow'); if (row) row.scrollLeft = 0;
+}
 async function lpTwinOk(id) {
   try { await lpCall(`/models/${id}/twin-ok`, {}); await lpLoadModels(); } catch (e) { alert(e.message); }
 }
@@ -1057,14 +1066,15 @@ async function lpDedupe() {
 function lpFaceBadge(m) {
   if (m.twin) return `<small class="lp-warn">⚠️ Same person as ${lpEsc(m.twin.name)} (${m.twin.score})</small><button class="lp-mini" onclick="lpTwinOk('${m.id}')">✓ Keep both</button>`;
   if (m.check && m.check.kept_by_you) return `<small class="lp-okc">✓ Kept by you</small>`;
-  if (m.measured) return `<small class="lp-okc">✓ Different from all your faces${m.check && m.check.closest ? ` · closest: ${lpEsc(m.check.closest)} (${m.check.match})` : ''}</small>`;
+  if (m.measured) return `<small class="lp-okc">✓ Different from all your faces${m.check && m.check.closest && m.check.match != null ? ` · closest: ${lpEsc(m.check.closest)} (${m.check.match})` : ''}</small>`;
   return m.source === 'upload' ? '' : `<small class="lp-hint">No face found to measure</small>`;
 }
 function lpModelsRender() {
   const el = document.getElementById('lpModels'); if (!el) return;
   el.innerHTML = `<div class="lp-form"><div class="lp-group" style="margin:0">👩 Model faces</div>
     <div class="lp-hint">“Auto” rotates through these so the same face isn't repeated. These are fictional AI faces unless you upload your own.</div>
-    <div class="lp-facerow">${lpModels.map(m => `<div class="lp-face"><img src="${lpEsc(m.url)}" alt=""><small>${lpEsc(m.name)} · used ${m.used || 0}</small><small style="color:var(--muted)">${lpEsc(m.description)}${m.build ? ' · ' + lpEsc(m.build) : ''}</small>${lpFaceBadge(m)}<button class="lp-mini" onclick="lpDerive('${m.id}','restyle')">✨ New look</button><button class="lp-mini" onclick="lpDerive('${m.id}','inspired')">👯 New face, same vibe</button><button class="lp-mini" onclick="lpRetireModel('${m.id}','${lpEsc(m.name)}')">Remove</button></div>`).join('') || '<div class="lp-hint">No faces yet.</div>'}</div>
+    ${lpModelMsg ? `<div class="lp-qc pass">${lpEsc(lpModelMsg)}</div>` : ''}
+    <div class="lp-facerow">${[...lpModels].sort((a, b) => (b.created || '').localeCompare(a.created || '')).map(m => `<div class="lp-face"${m.id === lpNewFace ? ' style="outline:3px solid var(--green,#2e7d32)"' : ''}><img src="${lpEsc(m.url)}" alt=""><small>${lpEsc(m.name)} · used ${m.used || 0}</small><small style="color:var(--muted)">${lpEsc(m.description)}${m.build ? ' · ' + lpEsc(m.build) : ''}</small>${lpFaceBadge(m)}<button class="lp-mini" onclick="lpDerive('${m.id}','restyle')">✨ New look</button><button class="lp-mini" onclick="lpDerive('${m.id}','inspired')">👯 New face, same vibe</button><button class="lp-mini" onclick="lpRetireModel('${m.id}','${lpEsc(m.name)}')">Remove</button></div>`).join('') || '<div class="lp-hint">No faces yet.</div>'}</div>
     <div class="lp-reelopts" style="margin-top:6px"><small>Look of new faces</small><select id="lpEth" onchange="lpEthSel=this.value">${Object.entries(LP_ETH).map(([k, n]) => `<option value="${k}"${k === lpEthSel ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
     <div class="lp-actions" style="margin-top:4px"><button class="lp-btn primary" onclick="lpMakeVaried(4)">🎲 Make 4 different faces</button><button class="lp-btn" onclick="lpAudit()">🔍 Find lookalikes</button></div>
     <div class="lp-hint">Every face is an attractive woman aged 21–28 in the look you pick. Studio keeps trying until a face-recognition check says she's a different woman from <b>all</b> your saved faces. If none passes within 4 minutes, you're shown the closest try and decide whether to keep it.</div>
@@ -1084,8 +1094,9 @@ function lpModelsRender() {
     <div class="lp-reelopts" style="margin-top:0"><button class="lp-btn" onclick="lpUploadModel()">⬆ Upload face</button></div></div>`;
 }
 async function lpModelCall(path, body, label) {
-  lpModelBusy = label; lpModelsRender();
-  try { await lpCall(path, body); await lpLoadModels(); } catch (e) { if (!(await lpFacePending(e))) alert(e.message); }
+  lpModelBusy = label; lpModelMsg = ''; lpModelsRender();
+  const before = new Set(lpModels.map(m => m.id));
+  try { await lpCall(path, body); await lpLoadModels(); lpShowNew(before); } catch (e) { if (!(await lpFacePending(e))) alert(e.message); }
   lpModelBusy = ''; lpModelsRender();
 }
 function lpMakeStarter(i) { const st = lpStarters[i]; lpModelCall('/models', st, `Creating ${st.name}…`); }
@@ -1125,7 +1136,8 @@ async function lpAudit() {
 async function lpMakeVaried(n) {
   for (let i = 0; i < n; i++) {
     lpModelBusy = `Creating ${LP_ETH[lpEthSel]} face ${i + 1} of ${n} — one try at a time until one is a new woman (up to 4 min)…`; lpModelsRender();
-    try { await lpCall('/models/varied', {count: 1, ethnicity: lpEthSel}); await lpLoadModels(); } catch (e) { if (!(await lpFacePending(e))) alert(e.message); break; }
+    const before = new Set(lpModels.map(m => m.id)); lpModelMsg = '';
+    try { await lpCall('/models/varied', {count: 1, ethnicity: lpEthSel}); await lpLoadModels(); lpShowNew(before); } catch (e) { if (!(await lpFacePending(e))) alert(e.message); break; }
   }
   lpModelBusy = ''; lpModelsRender();
 }
@@ -1249,7 +1261,7 @@ function lpOpen(id, section) { lpDetailId = id; lpDetailOpen = section || 'image
 function lpNavRender(g) {
   const b = (k, label, n) => `<button class="${lpView === k && !lpDetailId ? 'on' : ''}" onclick="lpGo('${k}')">${label}${n ? ` <i>${n}</i>` : ''}</button>`;
   document.getElementById('lpNav').innerHTML = b('new', '✨ New round') + b('review', '🎨 Review', g.review.length) +
-    b('content', '🎬 Reels & posts', 0) + b('trials', '🧪 Trials', 0) + b('catalog', '🛍 Catalog', 0) + b('live', '📈 Live tests', g.live.filter(i => i.status === 'approved').length) + b('faces', '👩 Faces', 0);
+    b('content', '🎬 Reels & posts', 0) + b('trials', '🧪 Trials', 0) + b('catalog', '🛍 Catalog', 0) + b('live', '📈 Live tests', g.live.filter(i => i.status === 'approved').length) + b('faces', '👩 Faces', 0) + b('comp', '🕵️ Competitors', 0) + b('design', '🧵 Design', 0);
 }
 function lpRow(it, section) {
   const b = it.brief || {}, r = it.results || {}, v = (it.versions || []).slice(-1)[0] || {};
@@ -1348,6 +1360,12 @@ function lpRender() {
   if (lpView === 'new' || lpView === 'faces') { list.innerHTML = ''; if (lpView === 'faces') { lpModelsOpen = true; lpModelsRender(); } return; }
   if (lpView === 'trials') { list.innerHTML = lpTrialsHtml(); return; }
   if (lpView === 'catalog') { list.innerHTML = lpCatalogHtml(); return; }
+  if (lpView === 'comp' || lpView === 'design') {   // keep what's typed in the forms across re-renders
+    const keep = {}; list.querySelectorAll('input[id],textarea[id],select[id]').forEach(e => { if (e.type !== 'file') keep[e.id] = e.value; });
+    list.innerHTML = lpView === 'comp' ? (typeof lpCompHtml === 'function' ? lpCompHtml() : '') : (typeof lpDesignHtml === 'function' ? lpDesignHtml() : '');
+    Object.entries(keep).forEach(([id, v]) => { const e = document.getElementById(id); if (e && e.type !== 'file' && v !== '' && e.value === '') e.value = v; });
+    return;
+  }
   const empty = {review: 'Nothing to review. Start a <a href="#" onclick="lpGo(\'new\');return false">new round</a>.',
                  content: 'Approve or review an image first — then make reels and Instagram posts from it here.',
                  live: 'No test ads yet. Approve a creative to create a paused ad in Test – Loop.'}[lpView];
@@ -1367,6 +1385,269 @@ function lpRender() {
   list.innerHTML = h;
 }
 </script>
+<style>
+#loopTab .cp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+#loopTab .cp-card{background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+#loopTab .cp-card img,#loopTab .cp-card video{width:100%;aspect-ratio:4/5;object-fit:cover;background:#f1ede8;display:block}
+#loopTab .cp-card .cp-b{padding:8px;font-size:12px;display:flex;flex-direction:column;gap:4px}
+#loopTab .cp-card .cp-b b{font-size:12.5px}
+#loopTab .cp-flag{display:inline-block;background:#fff4e5;border:1px solid #f3d7a8;border-radius:8px;padding:0 6px;font-size:11px;margin:1px 2px 1px 0}
+#loopTab .cp-cap{color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#loopTab .cp-bd{background:#f7f5f2;border-radius:10px;padding:10px;font-size:12.5px;line-height:1.45;margin:6px 0}
+#loopTab .cp-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+#loopTab .cp-chips button{font:inherit;font-size:12px;border:1px solid var(--border);background:#fff;border-radius:16px;padding:4px 10px;cursor:pointer}
+#loopTab .cp-chips button.on{background:var(--text);color:#fff;border-color:var(--text)}
+#loopTab .cp-brand{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12.5px}
+#loopTab .cp-brand:last-child{border-bottom:0}
+#loopTab .ds-ops{display:flex;gap:6px;flex-wrap:wrap}
+#loopTab .ds-ops button{font:inherit;font-size:12px;border:1px solid var(--border);background:#fff;border-radius:8px;padding:5px 9px;cursor:pointer}
+#loopTab .ds-ops button.on{background:var(--pink);border-color:var(--pink);color:#fff}
+#loopTab .ds-fab{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+#loopTab .ds-fab button{flex:0 0 64px;border:2px solid transparent;border-radius:9px;padding:0;background:none;cursor:pointer;text-align:center;font-size:10.5px}
+#loopTab .ds-fab button.on{border-color:var(--pink)}
+#loopTab .ds-fab img{width:60px;height:60px;object-fit:cover;border-radius:7px;display:block}
+#loopTab .ds-sel{outline:3px solid var(--pink);outline-offset:-3px}
+#loopTab .lp-form select,#loopTab .lp-form input,#loopTab .lp-form textarea{font:inherit}
+#loopTab .lp-form select{max-width:100%}
+#loopTab .en-l{display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+#loopTab .en-l select{width:100%}
+</style>
+<script>
+// ═══════ Competitor ads + Design studio + Engines (talks to studio_plus.py) ═══════
+let cpData = null, cpLoading = false, cpBusy = '', cpFilter = 'all', cpBrand = '', cpOpen = null, cpBd = {}, cpShowAdd = false, cpMsg = '';
+let dsData = null, dsProj = null, dsSel = null, dsOp = 'render', dsBusy = '', dsMsg = '', dsFab = '', dsEng = 'default', dsFile = {}, dsShowFab = false;
+let enData = null;
+function lpImgFile(input, cb, max) {  // reads a photo, shrinks it in the browser, returns a JPEG data URL
+  const f = input.files && input.files[0]; if (!f) return;
+  const fr = new FileReader();
+  fr.onload = () => { const im = new Image(); im.onload = () => { const m = max || 1600, s = Math.min(1, m / Math.max(im.width, im.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(im.width * s); cv.height = Math.round(im.height * s);
+    cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); cb(cv.toDataURL('image/jpeg', 0.88)); }; im.src = fr.result; };
+  fr.readAsDataURL(f);
+}
+const lpSpin = t => `<div class="lp-busy"><span class="metrics-spinner" style="display:inline-block;vertical-align:middle;margin-right:6px"></span>${lpEsc(t)}</div>`;
+
+// ── engines ──
+async function enLoad() { try { enData = await lpCall('/engines'); } catch (e) { enData = {error: e.message}; } lpRender(); }
+async function enSet(k, v) { try { enData = await lpCall('/engines', {[k]: v}); cpMsg = dsMsg = ''; } catch (e) { alert(e.message); } lpRender(); }
+async function enRefresh() { dsBusy = 'Checking which models Google and OpenAI offer you now…'; lpRender(); try { enData = await lpCall('/engines/refresh', {}); } catch (e) { alert(e.message); } dsBusy = ''; lpRender(); }
+function enBox() {
+  if (!enData) { enLoad(); return lpSpin('Loading engines…'); }
+  if (enData.error) return `<div class="lp-hint">Engines: ${lpEsc(enData.error)}</div>`;
+  const sel = (k, opts, cur) => `<select onchange="enSet('${k}',this.value)">${opts.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  const img = sel('image', [['gemini', `Google Nano Banana (${enData.gemini_model})`], ...(enData.openai_ready ? [['openai', `OpenAI ${enData.openai_model}`], ['auto', 'Google, OpenAI if Google fails']] : [])], enData.image);
+  const reel = sel('reel', [['auto', 'Auto: newest Veo, then Gemini Omni'], ['veo', 'Veo only'], ['omni', 'Gemini Omni first']], enData.reel);
+  const skipped = Object.keys(enData.skipped || {});
+  return `<details class="lp-form" style="margin-bottom:10px"><summary style="cursor:pointer;font-weight:600;font-size:13.5px">⚙️ Engines · images: ${lpEsc(enData.image === 'openai' ? 'OpenAI' : enData.image === 'auto' ? 'Google → OpenAI' : 'Google')} · reels: ${lpEsc((enData.video_order[0] || '').split(':')[1] || '?')}</summary>
+    <label class="en-l">Images (all Studio photos)${img}</label>${enData.openai_ready ? '' : '<div class="lp-hint">To use OpenAI images, add the <b>OPENAI_API_KEY</b> secret to the Studio service.</div>'}
+    <label class="en-l">Reels ${reel}</label>
+    <div class="lp-hint">Order tried now: ${enData.video_order.map(x => lpEsc(x.split(':')[1])).join(' → ')}${skipped.length ? `<br>Skipped (retired or unavailable): ${skipped.map(lpEsc).join(', ')}` : ''}<br>Checked ${lpEsc((enData.checked_at || '').slice(0, 16).replace('T', ' '))}. ${(enData.notes || []).map(lpEsc).join(' ')}${Object.keys(enData.errors || {}).length ? `<br>⚠️ ${lpEsc(JSON.stringify(enData.errors))}` : ''}</div>
+    <button class="lp-mini" onclick="enRefresh()">↻ Check for newer models now</button></details>`;
+}
+
+// ── competitors ──
+async function cpLoad(force) {
+  if (cpLoading) return; cpLoading = true;
+  try { cpData = await lpCall(force ? '/competitors/refresh' : '/competitors', force ? {} : undefined); } catch (e) { cpData = cpData || {error: e.message}; cpMsg = '⚠️ ' + e.message; }
+  cpLoading = false; cpBusy = ''; lpRender();
+}
+async function cpRefresh() { cpBusy = 'Reading competitors\' latest posts and Ad Library… (about a minute)'; lpRender(); await cpLoad(true); }
+async function cpAdd() {
+  const g = id => (document.getElementById(id) || {}).value || '';
+  const body = {name: g('cpName'), ig: g('cpIg'), page_id: g('cpPage')};
+  cpBusy = 'Adding and reading their latest posts…'; lpRender();
+  try { cpData = await lpCall('/competitors', body); cpShowAdd = false; cpMsg = ''; } catch (e) { cpMsg = '⚠️ ' + e.message; }
+  cpBusy = ''; lpRender();
+}
+async function cpRemove(ig, name) { if (!confirm('Stop tracking ' + (name || ig) + '?')) return; try { cpData = await lpCall('/competitors/remove', {ig, name}); } catch (e) { alert(e.message); } lpRender(); }
+let cpManualImg = '';
+async function cpManual() {
+  const g = id => (document.getElementById(id) || {}).value || '';
+  if (!g('cpMBrand')) { alert('Which brand is it?'); return; }
+  const body = {brand: g('cpMBrand'), link: g('cpMLink'), text: g('cpMText'), started: g('cpMStart'), image_b64: cpManualImg};
+  cpBusy = 'Saving the ad…'; lpRender();
+  try { cpData = await lpCall('/competitors/manual', body); cpManualImg = ''; cpShowAdd = false; } catch (e) { cpMsg = '⚠️ ' + e.message; }
+  cpBusy = ''; lpRender();
+}
+async function cpBreak(ref) {
+  cpOpen = ref; cpBd[ref] = {busy: true}; lpRender();
+  try { cpBd[ref] = await lpCall('/competitors/breakdown', {ref}); } catch (e) { cpBd[ref] = {error: e.message}; }
+  lpRender();
+}
+async function cpRemix(ref) {
+  const p = (document.getElementById('cpProd-' + ref) || {}).value || '', note = (document.getElementById('cpNote-' + ref) || {}).value || '';
+  if (!p.trim()) { alert('Paste the Ekisha product link to remix this for.'); return; }
+  cpBd[ref].remixing = true; lpRender();
+  try {
+    const j = await lpCall('/competitors/remix', {ref, product: p, note});
+    lpPut(j.item); cpBd[ref].remixing = false; cpBd[ref].made = j.item.id; lpRender();
+  } catch (e) { cpBd[ref].remixing = false; alert(e.message); lpRender(); }
+}
+function cpBdHtml(r) {
+  const b = cpBd[r.ref];
+  if (!b) return `<button class="lp-mini" onclick="cpBreak('${r.ref}')">${r.has_breakdown ? '📋 Show breakdown' : '🔍 Why it works'}</button>`;
+  if (b.busy) return lpSpin('Claude is studying it…');
+  if (b.error) return `<div class="lp-hint">⚠️ ${lpEsc(b.error)}</div><button class="lp-mini" onclick="cpBreak('${r.ref}')">Try again</button>`;
+  const rx = b.remix || {};
+  return `<div class="cp-bd"><b>Hook:</b> ${lpEsc(b.hook)}<br><b>Format:</b> ${lpEsc(b.format)} · <b>Setting:</b> ${lpEsc(b.setting)}<br>${b.offer ? `<b>Offer:</b> ${lpEsc(b.offer)}<br>` : ''}<b>Why it works:</b> ${(b.why_it_works || []).map(lpEsc).join('; ')}
+    <hr style="border:0;border-top:1px solid var(--border);margin:8px 0"><b>Ekisha remix:</b> ${lpEsc(rx.angle)}<br><i>${lpEsc(rx.scene)}</i><br>“${lpEsc(rx.headline)}”</div>
+    ${b.made ? `<div class="lp-hint">✅ Made — it's in <a href="#" onclick="lpGo('review');return false">🎨 Review</a>.</div>` : b.remixing ? lpSpin('Writing the brief and making the photo… (about a minute)') :
+    `<input id="cpProd-${r.ref}" placeholder="Ekisha product link (${lpEsc(rx.product_type || 'pick one')})"><input id="cpNote-${r.ref}" placeholder="Note (optional)"><button class="lp-btn primary" onclick="cpRemix('${r.ref}')">✨ Remix for Ekisha</button>`}`;
+}
+function cpCard(r) {
+  const img = r.thumb || (r.gcs ? '' : '');
+  const media = r.kind === 'Reel' && r.video ? `<video src="${lpEsc(r.video)}" poster="${lpEsc(r.thumb || '')}" muted playsinline controls preload="none"></video>` :
+    img ? `<img src="${lpEsc(img)}" alt="" loading="lazy" onerror="this.style.display='none'">` : `<div style="aspect-ratio:4/5;display:flex;align-items:center;justify-content:center;background:#f1ede8;font-size:28px">${r.src === 'ad' ? '📣' : '🖼'}</div>`;
+  const meta = r.src === 'ig' ? `❤️ ${r.likes ?? 'hidden'} · 💬 ${r.comments ?? 0}` : r.days != null ? `Running ${r.days} days` : '';
+  const open = cpOpen === r.ref;
+  return `<div class="cp-card${open ? ' ds-sel' : ''}">${media}<div class="cp-b"><b>${lpEsc(r.brand)} · ${lpEsc(r.kind)}</b>
+    <div>${(r.flags || []).map(f => `<span class="cp-flag">${lpEsc(f)}</span>`).join('')}</div>
+    <small>${lpEsc(String(r.ts || '').slice(0, 10))}${meta ? ' · ' + lpEsc(meta) : ''}</small>
+    <div class="cp-cap">${lpEsc(r.caption || r.text || r.title || '')}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">${r.link ? `<a class="lp-mini" href="${lpEsc(r.link)}" target="_blank" rel="noopener">Open ↗</a>` : ''}${r.src === 'manual' ? `<button class="lp-mini" onclick="cpDelManual('${r.ref}')">🗑</button>` : ''}</div>
+    ${cpBdHtml(r)}</div></div>`;
+}
+async function cpDelManual(ref) { if (!confirm('Remove this pasted ad?')) return; try { cpData = await lpCall('/competitors/manual/delete', {ref}); } catch (e) { alert(e.message); } lpRender(); }
+function lpCompHtml() {
+  if (!cpData) { cpLoad(); return lpSpin('Loading competitors…'); }
+  if (cpData.error && !cpData.rows) return `<div class="lp-empty">⚠️ ${lpEsc(cpData.error)}</div>`;
+  const comps = cpData.competitors || [];
+  let rows = cpData.rows || [];
+  if (cpBrand) rows = rows.filter(r => r.brand === cpBrand);
+  rows = rows.filter(r => cpFilter === 'all' || (cpFilter === 'hot' && (r.flags || []).some(f => f.includes('×') || f.includes('🏆'))) ||
+    (cpFilter === 'reels' && r.kind === 'Reel') || (cpFilter === 'ads' && r.src !== 'ig') || (cpFilter === 'new' && r.age_days != null && r.age_days <= 7));
+  const brands = comps.map(x => `<div class="cp-brand"><div><b>${lpEsc(x.name || x.ig)}</b> ${x.ig ? `<small>@${lpEsc(x.ig)}</small>` : ''}<br><small>${x.status.posts} posts · ${x.status.ads} ads${x.status.followers ? ` · ${(x.status.followers / 1000).toFixed(0)}k followers` : ''}${x.status.errors && x.status.errors.instagram ? ` · ⚠️ ${lpEsc(x.status.errors.instagram.slice(0, 80))}` : ''}</small></div>
+    <div style="display:flex;gap:6px"><a class="lp-mini" href="${lpEsc(x.status.library)}" target="_blank" rel="noopener">Ad Library ↗</a><button class="lp-mini" onclick="cpRemove('${lpEsc(x.ig)}','${lpEsc(x.name)}')">✕</button></div></div>`).join('');
+  const add = cpShowAdd ? `<div class="lp-form" style="margin:8px 0">
+      <div class="lp-step">Track a competitor</div><input id="cpName" placeholder="Brand name, e.g. Babli"><input id="cpIg" placeholder="Instagram handle or profile link">
+      <input id="cpPage" placeholder="Facebook page ID (optional — from the Ad Library page link)"><button class="lp-btn primary" onclick="cpAdd()">＋ Add competitor</button>
+      <div class="lp-step" style="margin-top:8px">…or paste one of their ads</div>
+      <div class="lp-hint">Meta's API doesn't return most Indian brands' ads, so open <b>Ad Library ↗</b>, find a good ad, and paste it here: screenshot + link + start date (shown on the ad as "Started running on…").</div>
+      <input id="cpMBrand" placeholder="Brand" list="cpBrands"><datalist id="cpBrands">${comps.map(x => `<option>${lpEsc(x.name || x.ig)}</option>`).join('')}</datalist>
+      <input id="cpMLink" placeholder="Ad Library link"><input id="cpMStart" type="date"><textarea id="cpMText" placeholder="Ad text (optional)"></textarea>
+      <label class="lp-mini" style="text-align:center">📷 Screenshot ${cpManualImg ? '✓' : ''}<input type="file" accept="image/*" style="display:none" onchange="lpImgFile(this,d=>{cpManualImg=d;lpRender()})"></label>
+      <button class="lp-btn" onclick="cpManual()">Save ad</button></div>` : '';
+  const chips = [['all', 'All'], ['hot', '🔥 Standouts'], ['reels', '🎬 Reels'], ['ads', '📣 Ads'], ['new', '🆕 This week']].map(([k, l]) => `<button class="${cpFilter === k ? 'on' : ''}" onclick="cpFilter='${k}';lpRender()">${l}</button>`).join('');
+  const bchips = `<button class="${!cpBrand ? 'on' : ''}" onclick="cpBrand='';lpRender()">All brands</button>` + comps.map(x => { const n = x.name || x.ig; return `<button class="${cpBrand === n ? 'on' : ''}" onclick="cpBrand='${lpEsc(n)}';lpRender()">${lpEsc(n)}</button>`; }).join('');
+  return `<div class="lp-sub">Latest posts, reels and ads from your competitors. 🔥 = did far better than that brand's usual post; 🏆 = ad running 60+ days (usually profitable). Tap <b>Why it works</b>, then <b>Remix for Ekisha</b> to turn the idea (never their images or words) into a brief in Review.</div>
+    ${cpBusy ? lpSpin(cpBusy) : ''}${cpMsg ? `<div class="lp-msg">${lpEsc(cpMsg)}</div>` : ''}
+    <div class="lp-group">Competitors <span><button class="lp-mini" onclick="cpShowAdd=!cpShowAdd;lpRender()">${cpShowAdd ? 'Close' : '＋ Add / paste ad'}</button> <button class="lp-mini" onclick="cpRefresh()">↻ Refresh</button></span></div>
+    <div class="lp-form">${brands || '<div class="lp-hint">No competitors yet.</div>'}<div class="lp-hint">Updated ${lpEsc((cpData.at || 'never').slice(0, 16).replace('T', ' '))} · refreshes daily by itself.</div></div>${add}
+    <div class="lp-group">Their latest</div><div class="cp-chips">${chips}</div><div class="cp-chips">${bchips}</div>
+    ${rows.length ? `<div class="cp-grid">${rows.slice(0, 60).map(cpCard).join('')}</div>` : '<div class="lp-empty">Nothing here yet — tap ↻ Refresh.</div>'}`;
+}
+
+// ── design studio ──
+const DS_OPS = {render: '✏️ Sketch → garment', edit: '🪡 Change design', variations: '🔀 Variations', fabric: '🧵 Fabric swap', colourways: '🎨 Colourways', print: '🌸 Place a print', on_model: '👩 On a model', photoshoot: '📸 Photoshoot'};
+async function dsLoad() { try { dsData = await lpCall('/design'); enData = dsData.engines || enData; } catch (e) { dsData = {error: e.message}; } lpRender(); }
+async function dsOpen(id) { dsBusy = 'Opening…'; lpRender(); try { dsProj = await lpCall('/design/' + id); dsSel = (dsProj.versions.slice(-1)[0] || {}).n || null; dsOp = dsSel ? 'edit' : 'render'; } catch (e) { alert(e.message); } dsBusy = ''; lpRender(); }
+let dsNewImg = '';
+async function dsNew() {
+  const g = id => (document.getElementById(id) || {}).value || '';
+  const body = {name: g('dsName'), kind: g('dsKind'), notes: g('dsNotes'), product: g('dsProd'), image_b64: dsNewImg};
+  dsBusy = 'Creating…'; lpRender();
+  try { dsProj = await lpCall('/design', body); dsNewImg = ''; dsSel = null; dsOp = dsProj.product ? 'photoshoot' : 'render'; }
+  catch (e) { dsMsg = '⚠️ ' + e.message; }
+  dsBusy = ''; lpRender();
+}
+async function dsRun() {
+  const g = id => (document.getElementById(id) || {}).value || '';
+  const body = {op: dsOp, parent: ['render', 'photoshoot'].includes(dsOp) ? null : dsSel, engine: dsEng, notes: g('dsRunNotes'),
+    fabric_id: dsFab, fabric_text: g('dsFabText'), colours: g('dsCols').split(','), print_b64: dsFile.print || '', print_scale: g('dsScale'),
+    model_id: g('dsModel') || 'auto', look: g('dsLook') || 'editorial', setting: g('dsSet') || 'auto', setting_custom: g('dsSetC'), style: g('dsStyle') || 'ghost', count: +(g('dsCount') || 1)};
+  if (body.op === 'render' && dsSel && dsProj.versions.length && !confirm('Render again from the original sketch? (Pick a version and use "Change design" to edit it instead.)')) return;
+  const n = (body.op === 'colourways' ? body.colours.filter(x => x.trim()).length : body.op === 'variations' ? body.count : 1) * (dsEng === 'both' ? 2 : 1);
+  dsBusy = `Making ${n} image${n > 1 ? 's' : ''}… (about ${Math.max(1, n) * 30} s — you can leave and come back)`; dsMsg = ''; lpRender();
+  try { dsProj = await lpCall(`/design/${dsProj.id}/run`, body); dsSel = dsProj.made.slice(-1)[0]; dsOp = 'edit'; dsFile = {}; if (dsProj.errors && dsProj.errors.length) dsMsg = '⚠️ ' + dsProj.errors.join(' | '); }
+  catch (e) { dsMsg = '⚠️ ' + e.message; if (e.bg) dsWatch(); }
+  dsBusy = ''; lpRender();
+}
+function dsWatch() { setTimeout(async () => { if (dsProj) { try { dsProj = await lpCall('/design/' + dsProj.id); lpRender(); } catch (e) {} } }, 20000); }
+async function dsAddFabric() {
+  const name = (document.getElementById('dsFabName') || {}).value || '', fnotes = (document.getElementById('dsFabNotes') || {}).value || '';
+  if (!dsFile.fabric) { alert('Add a photo of the fabric (flat, daylight, filling the frame).'); return; }
+  dsBusy = 'Saving fabric…'; lpRender();
+  try { const j = await lpCall('/design-fabrics', {name, image_b64: dsFile.fabric, notes: fnotes}); dsData = Object.assign(dsData || {}, {fabrics: j.fabrics}); dsFab = j.fabrics[0].id; dsFile.fabric = ''; dsShowFab = false; } catch (e) { alert(e.message); }
+  dsBusy = ''; lpRender();
+}
+async function dsDelFabric(id) { if (!confirm('Remove this fabric from the library?')) return; try { const j = await lpCall('/design-fabrics/delete', {id}); dsData.fabrics = j.fabrics; if (dsFab === id) dsFab = ''; } catch (e) { alert(e.message); } lpRender(); }
+async function dsSpec(n) { dsBusy = 'Writing the tech pack…'; lpRender(); try { await lpCall(`/design/${dsProj.id}/spec`, {n}); dsProj = await lpCall('/design/' + dsProj.id); } catch (e) { alert(e.message); } dsBusy = ''; lpRender(); }
+async function dsAnimate(n) {
+  const motion = prompt('How should it move? (leave empty for the default)', '') ; if (motion === null) return;
+  dsBusy = 'Starting the clip…'; lpRender();
+  try { dsProj = await lpCall(`/design/${dsProj.id}/animate`, {n, motion}); dsBusy = 'Making the clip… (1–3 min)'; lpRender(); await dsAnimLoop(n); } catch (e) { alert(e.message); }
+  dsBusy = ''; lpRender();
+}
+async function dsAnimLoop(n) {
+  for (let i = 0; i < 40; i++) {
+    await new Promise(r => setTimeout(r, 12000));
+    try { dsProj = await lpCall(`/design/${dsProj.id}/animate-step`, {n}); } catch (e) { if (!e.bg) throw e; }
+    const v = dsProj.versions.find(x => x.n === n); if (!v || !v.video || !v.video.op) { if (v && v.video && v.video.error) alert('Clip failed: ' + v.video.error); return; }
+  }
+}
+async function dsToTest(n) {
+  const p = prompt('Which Ekisha product is this? Paste its link — the image goes to 🎨 Review as a creative for it.'); if (!p) return;
+  try { const j = await lpCall(`/design/${dsProj.id}/to-test`, {n, product: p}); lpPut(j.item); alert('Added to Review.'); } catch (e) { alert(e.message); }
+}
+async function dsDelV(n) { if (!confirm('Delete version ' + n + '?')) return; try { dsProj = await lpCall(`/design/${dsProj.id}/version-delete`, {n}); if (dsSel === n) dsSel = null; } catch (e) { alert(e.message); } lpRender(); }
+async function dsDelProj() { if (!confirm('Delete this design?')) return; try { await lpCall(`/design/${dsProj.id}/delete`, {}); dsProj = null; dsData = null; } catch (e) { alert(e.message); } lpRender(); }
+function dsSpecHtml(s) {
+  if (!s) return '';
+  const li = a => (a || []).map(x => `<li>${lpEsc(typeof x === 'string' ? x : JSON.stringify(x))}</li>`).join('');
+  return `<details class="cp-bd" open><summary><b>📐 Tech pack</b></summary><b>${lpEsc(s.style_name)}</b> · ${lpEsc(s.category)}<br>${lpEsc(s.description)}
+    <br><b>Fabric:</b> ${lpEsc(JSON.stringify(s.fabric || {}))}<br><b>Construction</b><ul>${li(s.construction)}</ul><b>Measurements (cm)</b><pre style="white-space:pre-wrap;font-size:11.5px">${lpEsc(JSON.stringify(s.measurements_cm || {}, null, 1))}</pre>
+    <b>Grading:</b> ${lpEsc(s.grading)}<br><b>QC</b><ul>${li(s.qc_points)}</ul><b>To confirm</b><ul>${li(s.open_questions)}</ul></details>`;
+}
+function dsOpForm() {
+  const fabs = (dsData && dsData.fabrics) || [];
+  const fabPick = `<div class="ds-fab">${fabs.map(f => `<button class="${dsFab === f.id ? 'on' : ''}" onclick="dsFab=dsFab==='${f.id}'?'':'${f.id}';lpRender()" oncontextmenu="dsDelFabric('${f.id}');return false"><img src="${lpEsc(f.url)}" alt="">${lpEsc(f.name)}</button>`).join('')}<button onclick="dsShowFab=!dsShowFab;lpRender()"><div style="width:60px;height:60px;border:1px dashed var(--border);border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:20px">＋</div>Add</button></div>
+    ${dsShowFab ? `<div class="lp-form"><input id="dsFabName" placeholder="Fabric name, e.g. Ajrakh indigo"><input id="dsFabNotes" placeholder="Notes: GSM, weave, finish (optional)"><label class="lp-mini" style="text-align:center">📷 Fabric photo ${dsFile.fabric ? '✓' : ''}<input type="file" accept="image/*" style="display:none" onchange="lpImgFile(this,d=>{dsFile.fabric=d;lpRender()})"></label><button class="lp-btn" onclick="dsAddFabric()">Save to library</button><div class="lp-hint">Long-press a fabric to remove it.</div></div>` : ''}
+    <input id="dsFabText" placeholder="…or describe a fabric, e.g. 60s cambric, mustard bagru buta">`;
+  const faces = `<label>Face <select id="dsModel"><option value="auto">Auto (least used)</option><option value="none">New face each time</option>${(lpModels || []).map(m => `<option value="${m.id}">${lpEsc(m.name)}</option>`).join('')}</select></label>`;
+  const set = `<label>Background <select id="dsSet" onchange="document.getElementById('dsSetC').style.display=this.value==='custom'?'':'none'">${Object.entries(LP_SETS).map(([k, n]) => `<option value="${k || 'auto'}">${n}</option>`).join('')}</select></label><input id="dsSetC" style="display:none" placeholder="Describe the location">`;
+  const f = {
+    render: `<div class="lp-hint">Turns the sketch/reference into a realistic garment photo.</div>${fabPick}`,
+    edit: `<textarea id="dsRunNotes" placeholder="What to change, e.g. make the sleeves 3/4 with a lace border, add side pockets"></textarea>`,
+    variations: `<label>How many <select id="dsCount"><option>2</option><option selected>3</option><option>4</option></select></label>`,
+    fabric: fabPick,
+    colourways: `<input id="dsCols" placeholder="Up to 4 colours, comma separated: sage green, powder blue, mustard, ivory">`,
+    print: `<label class="lp-mini" style="text-align:center">🌸 Print artwork ${dsFile.print ? '✓' : ''}<input type="file" accept="image/*" style="display:none" onchange="lpImgFile(this,d=>{dsFile.print=d;lpRender()})"></label><label>Motif size <select id="dsScale"><option value="small">Small</option><option value="" selected>Medium</option><option value="large">Large</option></select></label>`,
+    on_model: `${faces}<label>Look <select id="dsLook"><option value="editorial">Editorial</option><option value="golden">Golden hour</option><option value="studio">Minimal studio</option></select></label>${set}`,
+    photoshoot: `<label>Style <select id="dsStyle"><option value="ghost">Ghost mannequin, white</option><option value="flatlay">Flat-lay on linen</option><option value="studio">On model, minimal studio</option><option value="lifestyle">On model, luxury location</option><option value="golden">On model, golden hour</option></select></label>${faces}${set}<div class="lp-hint">Uses ${dsProj && dsProj.product ? 'the product\'s own photos' : 'the sketch'} — like Pomelli's Photoshoot.</div>`,
+  }[dsOp] || '';
+  const needNotes = !['edit'].includes(dsOp) ? `<input id="dsRunNotes" placeholder="Extra notes (optional)">` : '';
+  const eng = `<label>Engine <select onchange="dsEng=this.value">${[['default', 'Default (' + ((enData && enData.image) || 'gemini') + ')'], ['gemini', 'Google Nano Banana'], ...(enData && enData.openai_ready ? [['openai', 'OpenAI'], ['both', 'Both — compare side by side']] : [])].map(([k, l]) => `<option value="${k}"${dsEng === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  const from = ['render', 'photoshoot'].includes(dsOp) ? (dsProj.product ? 'from the product photos' : 'from the sketch') : dsSel ? `from version ${dsSel}` : '⚠️ pick a version above first';
+  return `<div class="lp-form"><div class="ds-ops">${Object.entries(DS_OPS).map(([k, l]) => `<button class="${dsOp === k ? 'on' : ''}" onclick="dsOp='${k}';lpRender()">${l}</button>`).join('')}</div>
+    <div class="lp-step">${DS_OPS[dsOp]} <span class="lp-hint">${from}</span></div>${f}${needNotes}${eng}
+    <button class="lp-btn primary" ${dsBusy ? 'disabled' : ''} onclick="dsRun()">✨ Make it</button></div>`;
+}
+function lpDesignHtml() {
+  if (!dsData) { dsData = {loading: true}; dsLoad(); if (!lpModels.length) lpLoadModels(); if (!dsProj) return lpSpin('Loading Design Studio…'); }
+  if (dsData.loading && !dsProj) return lpSpin('Loading Design Studio…');
+  const top = enBox() + (dsBusy ? lpSpin(dsBusy) : '') + (dsMsg ? `<div class="lp-msg">${lpEsc(dsMsg)}</div>` : '');
+  if (dsProj) {
+    const vs = dsProj.versions || [];
+    const sel = vs.find(v => v.n === dsSel);
+    const grid = vs.slice().reverse().map(v => `<div class="cp-card${v.n === dsSel ? ' ds-sel' : ''}" onclick="dsSel=${v.n};lpRender()" style="cursor:pointer">${v.video_url ? `<video src="${lpEsc(v.video_url)}" muted playsinline controls loop></video>` : `<img src="${lpEsc(v.url)}" alt="" loading="lazy">`}
+      <div class="cp-b"><b>v${v.n} · ${lpEsc(v.label)}</b><small>${v.engine === 'openai' ? 'OpenAI' : 'Google'} · from ${lpEsc(v.from)}${v.video && v.video.op ? ' · 🎬 animating…' : ''}</small></div></div>`).join('');
+    const inputs = (dsProj.inputs || []).map(i => `<img src="${lpEsc(i.url)}" alt="" style="height:70px;border-radius:8px">`).join('');
+    const actions = sel ? `<div class="lp-actions" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"><a class="lp-mini" href="${lpEsc(sel.download_url)}">⬇️ Download</a><button class="lp-mini" onclick="dsAnimate(${sel.n})">🎬 Animate</button><button class="lp-mini" onclick="dsSpec(${sel.n})">📐 Tech pack</button><button class="lp-mini" onclick="dsToTest(${sel.n})">🧪 Use as ad creative</button><button class="lp-mini" onclick="dsDelV(${sel.n})">🗑</button></div>${dsSpecHtml(sel.spec)}` : '';
+    return top + `<div class="lp-group"><button class="lp-mini" onclick="dsProj=null;dsData=null;lpRender()">← All designs</button><button class="lp-mini" onclick="dsDelProj()">Delete design</button></div>
+      <div class="lp-title">${lpEsc(dsProj.name)}</div><div class="lp-sub">${lpEsc(dsProj.kind || '')}${dsProj.notes ? ' · ' + lpEsc(dsProj.notes) : ''}</div>${inputs ? `<div style="display:flex;gap:6px;margin-bottom:8px">${inputs}</div>` : ''}
+      ${dsOpForm()}${actions}<div class="lp-group">Versions (${vs.length}) <small class="lp-hint">tap one to work from it</small></div>${vs.length ? `<div class="cp-grid">${grid}</div>` : '<div class="lp-empty">Nothing made yet — tap ✨ Make it.</div>'}`;
+  }
+  if (dsData.error) return top + `<div class="lp-empty">⚠️ ${lpEsc(dsData.error)}</div>`;
+  const list = (dsData.projects || []).map(p => `<div class="lp-rowi" onclick="dsOpen('${p.id}')"><div class="lp-th">${p.thumb ? `<img src="${lpEsc(p.thumb)}" alt="">` : '✏️'}</div><div class="lp-rt"><b>${lpEsc(p.name)}</b><small>${lpEsc(p.kind || '')} · ${p.count} versions · ${lpEsc((p.updated || '').slice(0, 10))}</small></div></div>`).join('');
+  return top + `<div class="lp-sub">Design new styles before you make them: turn a sketch into a realistic garment, swap fabrics from your library, try colourways and prints, put it on a model, animate it and get a factory tech pack. Then test the winners as ads before production. You can also run a product photoshoot from any live product.</div>
+    <div class="lp-form"><div class="lp-step">New design</div><input id="dsName" placeholder="Name, e.g. Angrakha co-ord SS27"><input id="dsKind" placeholder="Type: co-ord set, kurta set, tunic, shirt, kurti, dress">
+    <textarea id="dsNotes" placeholder="Describe it (neckline, sleeves, length, fabric, mood…)"></textarea>
+    <label class="lp-mini" style="text-align:center">📷 Sketch / reference / old style ${dsNewImg ? '✓' : ''}<input type="file" accept="image/*" style="display:none" onchange="lpImgFile(this,d=>{dsNewImg=d;lpRender()})"></label>
+    <input id="dsProd" placeholder="…or start from a live product (link) for a photoshoot / remake"><button class="lp-btn primary" onclick="dsNew()">Start</button></div>
+    <div class="lp-group">Your designs</div>${list || '<div class="lp-empty">No designs yet.</div>'}`;
+}
+</script>
+
 <div id="intelTab" style="display:none">
 <header><div class="top"><div><h1>Creator &amp; competitor intel</h1><div class="sub" id="ci-src"></div></div>
 <button class="btn" id="ci-runbtn" onclick="CI.openRuns()">▶ Run</button></div><nav id="ci-nav"></nav></header>
